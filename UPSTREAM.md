@@ -5,7 +5,8 @@
 - fork 基线：`7e668475b98810b91d8ef0e86b1136018d30f837`（v0.25.0，2026-12-26）
 - 与上游的差异（同步时整体保留）：
   - **飞书接入**：会话右键菜单「飞书…」→ 每条会话的接入状态、绑定的应用、接入 / 断开。
-    - `lib/feishu/apps.ts`：读 `apps/<name>.json` 的应用名；读写项目 `.pi/settings.json` 的 `feishuHandoff` 段
+    - `lib/feishu/apps.ts`：读 `apps/<name>.json` 的应用；读写项目 `.pi/settings.json` 的 `feishuHandoff` 段
+    - `lib/feishu/app-names.ts`：用 tenant token 调 `/open-apis/bot/v3/info` 取机器人名称，按应用缓存 2 小时
     - `app/api/agent/[id]/feishu/route.ts`：GET 状态 / POST 接入或断开（写绑定，再让该会话执行 `/feishu`）
     - `components/FeishuSessionDialog.tsx`、`lib/sidebar-actions.ts` / `lib/sidebar-menus.ts` 的 `feishu` 项、六种语言的 `sidebar.feishu` / `feishu.*` 文案
     - `lib/agent-session-wrapper.ts` 的 `getExtensionStatus(key)`

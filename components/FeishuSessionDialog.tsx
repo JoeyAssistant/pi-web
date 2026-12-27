@@ -5,8 +5,14 @@ import { useI18n } from "@/hooks/useI18n";
 import { ConfigButton, ConfigEmptyState, ConfigNotice, ConfigPanelShell, ConfigStatusDot } from "@/components/SettingsUi";
 import { maskAppId, type FeishuApp } from "@/lib/feishu/app-types";
 
+/** 「指挥官助手 · cli_a9f6…ceb」; the App ID stays so two bots with one name are still told apart. */
+export function feishuAppLabel(app: FeishuApp & { botName?: string | null }, fallback: string): string {
+  const who = app.botName || app.name || fallback;
+  return app.appId ? `${who} · ${maskAppId(app.appId)}` : who;
+}
+
 interface Binding { app: string | null; autoStart: boolean; configured: boolean }
-interface Status { apps: FeishuApp[]; binding: Binding; connected: string | null; statusText: string | null; cwd: string; error?: string }
+interface Status { apps: Array<FeishuApp & { botName: string | null }>; binding: Binding; connected: string | null; statusText: string | null; cwd: string; error?: string }
 interface Result { ok: boolean; connected: string | null; statusText: string | null; binding: Binding; error?: string }
 
 /**
@@ -152,7 +158,7 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
                 >
                   {options.map((option) => (
                     <option key={option.name || "default"} value={option.name}>
-                      {`${option.name || t("feishu.defaultApp")}${option.appId ? ` · ${maskAppId(option.appId)}` : ""}`}
+                      {feishuAppLabel(option, t("feishu.defaultApp"))}
                     </option>
                   ))}
                 </select>

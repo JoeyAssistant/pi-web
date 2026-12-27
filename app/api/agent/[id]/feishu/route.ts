@@ -3,6 +3,7 @@ import { getRpcSession, startRpcSession } from "@/lib/rpc-manager";
 import { readSessionHeader, resolveSessionPath } from "@/lib/session-reader";
 import { errorMessage } from "@/lib/errors";
 import { listFeishuApps, readFeishuBinding, writeFeishuBinding } from "@/lib/feishu/apps";
+import { withBotNames } from "@/lib/feishu/app-names";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   try {
     const cwd = await sessionCwd(id);
     if (!cwd) return NextResponse.json({ error: "Session not found" }, { status: 404 });
-    return NextResponse.json({ apps: listFeishuApps(), binding: readFeishuBinding(cwd), ...feishuState(id), cwd });
+    return NextResponse.json({ apps: await withBotNames(listFeishuApps()), binding: readFeishuBinding(cwd), ...feishuState(id), cwd });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
