@@ -6,8 +6,10 @@ export interface FeishuApp {
   appId: string | null;
 }
 
+import { sliceText } from "@/lib/text-cut";
+
 /** `cli_a9f6…ceb`: enough to recognise the bot in the Feishu console, not the whole id. */
 export function maskAppId(appId: string | null): string {
   if (!appId) return "";
-  return `${appId.slice(0, 8)}…${appId.slice(-3)}`;
+  return `${sliceText(appId, 0, 8)}…${sliceText(appId, -3)}`;
 }
