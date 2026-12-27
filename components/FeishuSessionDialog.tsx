@@ -42,6 +42,12 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
   }, [sessionId]);
 
   useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && busy === "") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+
+  useEffect(() => {
     if (!result) return;
     const timer = setTimeout(() => setResult(null), 6000);
     return () => clearTimeout(timer);
@@ -59,6 +65,9 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
       const body = (await res.json().catch(() => ({}))) as Result;
       setStatus((prev) => (prev && body.binding ? { ...prev, binding: body.binding, connected: body.connected, statusText: body.statusText } : prev));
       setResult(body);
+      // The connection can settle a moment after the command returns (WebSocket handshake):
+      // look again for a few seconds so the dialog ends on the true state, not on 连接中….
+      if (body.ok || /连接中/.test(body.statusText ?? "")) void pollUntilSettled(action === "connect" ? 6000 : 2000);
       if (body.ok) {
         onDone(action === "connect"
           ? t("feishu.connectedToast", { app: body.binding.app ?? "" })
@@ -68,6 +77,23 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
       setResult({ ok: false, connected: null, statusText: status?.statusText ?? null, binding: status?.binding ?? { app: null, autoStart: false, configured: false }, error: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusy("");
+    }
+  };
+
+  /** Re-read the status until it is neither 连接中 nor absent-after-connect, or the budget runs out. */
+  const pollUntilSettled = async (budgetMs: number) => {
+    const until = Date.now() + budgetMs;
+    while (Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 700));
+      try {
+        const res = await fetch(`/api/agent/${encodeURIComponent(sessionId)}/feishu`);
+        if (!res.ok) return;
+        const body = (await res.json()) as Status;
+        setStatus((prev) => (prev ? { ...prev, connected: body.connected, statusText: body.statusText } : body));
+        if (body.connected || !/连接中/.test(body.statusText ?? "")) return;
+      } catch {
+        return;
+      }
     }
   };
 
