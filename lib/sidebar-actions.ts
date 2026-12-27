@@ -25,6 +25,7 @@ import { errorMessage } from "./errors";
 export type SessionMenuActionId =
   | "open-new-tab"
   | "insert-into-chat"
+  | "feishu"
   | "copy-id"
   | "pin"
   | "unpin"
@@ -76,6 +77,7 @@ export function sessionMenuEntries(
       ? { kind: "action", id: "archive", shortcut: "A", disabledReason: "running" }
       : { kind: "action", id: "archive", shortcut: "A" },
     { kind: "action", id: "insert-into-chat", shortcut: "I" },
+    { kind: "action", id: "feishu", shortcut: "L" },
     copyId,
     openNewTab,
     { kind: "separator" },

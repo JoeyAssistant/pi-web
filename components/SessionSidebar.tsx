@@ -160,6 +160,7 @@ import {
   TrashIcon,
   UploadIcon,
 } from "./SidebarIcons";
+import { FeishuSessionDialog } from "./FeishuSessionDialog";
 import { copyText } from "@/lib/clipboard";
 import { errorMessage } from "@/lib/errors";
 
@@ -639,6 +640,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const [renamingRootId, setRenamingRootId] = useState<string | null>(null);
   const [renamingProjectKey, setRenamingProjectKey] = useState<string | null>(null);
   const [confirmDeleteRootId, setConfirmDeleteRootId] = useState<string | null>(null);
+  // The session whose Feishu dialog is open (null = closed).
+  const [feishuRootId, setFeishuRootId] = useState<string | null>(null);
   const [menu, setMenu] = useState<SidebarMenuState | null>(null);
   // A row the main tree should scroll to (a fork's new row); see
   // SessionTreeReveal. Held until the tree says it is done with it.
@@ -2032,6 +2035,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     switch (id) {
       case "open-new-tab": openFamilyInNewTab(family); break;
       case "insert-into-chat": onInsertSessionReference?.(family.root); break;
+      case "feishu": setFeishuRootId(family.root.id); break;
       case "copy-id":
         void copyText(family.root.id).then(
           () => showToast(t("session.copied")),
@@ -3123,6 +3127,14 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
       >
         {menuBody}
       </SidebarMenu>
+      {feishuRootId && (
+        <FeishuSessionDialog
+          sessionId={feishuRootId}
+          sessionName={allSessions.find((s) => s.id === feishuRootId)?.name}
+          onClose={() => setFeishuRootId(null)}
+          onDone={(message) => showToast(message)}
+        />
+      )}
       <SidebarToast toast={toast} onDismiss={() => setToast(null)} dismissLabel={t("sidebar.dismiss")} />
     </div>
   );

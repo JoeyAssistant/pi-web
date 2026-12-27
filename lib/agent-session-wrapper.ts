@@ -702,6 +702,15 @@ export class AgentSessionWrapper {
     return this.chatOnly;
   }
 
+  /** One extension's status-bar text (the key an extension passes `ui.setStatus`), or null when it set none. */
+  getExtensionStatus(key: string): string | null {
+    const statuses = this.ui.getExtensionStatuses() as unknown;
+    const entry = Array.isArray(statuses)
+      ? (statuses as Array<{ key: string; text: string }>).find((s) => s.key === key)
+      : (statuses as Map<string, string>).get(key);
+    return entry ? (Array.isArray(statuses) ? (entry as { text: string }).text : (entry as string)) : null;
+  }
+
   hasSuppressedCompletionNotifications(): boolean {
     return this.suppressCompletionNotifications;
   }

@@ -61,6 +61,7 @@ export type ArchiveDeleteScope = "all" | "old";
 const SESSION_ACTION_LABEL_KEYS: Record<SessionMenuActionId, MessageKey> = {
   "open-new-tab": "sidebar.openInNewTab",
   "insert-into-chat": "sidebar.insertIntoChat",
+  feishu: "sidebar.feishu",
   "copy-id": "session.copyId",
   pin: "sidebar.pin",
   unpin: "sidebar.unpin",
@@ -76,6 +77,7 @@ const SESSION_ACTION_LABEL_KEYS: Record<SessionMenuActionId, MessageKey> = {
 const SESSION_ACTION_ICONS: Record<SessionMenuActionId, SidebarMenuIcon> = {
   "open-new-tab": "open-new-tab",
   "insert-into-chat": "message",
+  feishu: "message",
   "copy-id": "copy",
   pin: "pin",
   unpin: "pin-off",
