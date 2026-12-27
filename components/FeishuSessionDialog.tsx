@@ -21,12 +21,11 @@ import { maskAppId, type FeishuApp } from "@/lib/feishu/app-types";
 interface Binding { app: string | null; at: string }
 interface Status {
   apps: Array<FeishuApp & { botName: string | null }>;
-  directoryApp: string | null;
   binding: Binding | null;
   connected: string | null;
   statusText: string | null;
 }
-interface Result extends Omit<Status, "apps" | "cwd"> { ok: boolean; error?: string }
+interface Result extends Omit<Status, "apps"> { ok: boolean; error?: string }
 
 // The same control metrics as the settings panels (AgentsConfig, ModelsConfig): one look everywhere.
 const inputStyle: CSSProperties = {
@@ -52,7 +51,7 @@ function appLabel(app: FeishuApp, fallback: string): string {
 /**
  * Feishu for one session: is *this* session connected, to which bot, and connect / disconnect.
  * The pi-feishu-handoff extension owns the connection and the binding; this only reads its state
- * and asks the session to run `/feishu`.
+ * and asks the session to run `/feishu`. Settings › Feishu (FeishuConfig) shows every session.
  */
 export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }: {
   sessionId: string;
@@ -79,7 +78,7 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
       .then((body) => {
         if (cancelled) return;
         setStatus(body);
-        setApp(body.binding?.app ?? body.directoryApp ?? "");
+        setApp(body.binding?.app ?? "");
       })
       .catch((error) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); });
     return () => { cancelled = true; };
@@ -136,7 +135,7 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
       }
       if (body.ok || /连接中/.test(body.statusText ?? "")) void pollUntilSettled(action === "connect" ? 6000 : 2000);
     } catch (error) {
-      setResult({ ok: false, connected: null, statusText: status?.statusText ?? null, binding: status?.binding ?? null, directoryApp: status?.directoryApp ?? null, error: error instanceof Error ? error.message : String(error) });
+      setResult({ ok: false, connected: null, statusText: status?.statusText ?? null, binding: status?.binding ?? null, error: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusy("");
     }

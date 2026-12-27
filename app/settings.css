@@ -631,6 +631,28 @@
   color: var(--text-dim);
 }
 
+.config-sidebar-tag {
+  flex: 0 0 auto;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Settings › Feishu: the sessions a person can put on Feishu, the rest one search away. */
+.feishu-session-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
 .agents-overridden-label {
   flex: 0 0 auto;
   color: var(--text-dim);
