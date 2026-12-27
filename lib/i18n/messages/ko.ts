@@ -693,8 +693,6 @@ export const koLocale: LocalePlugin = {
   "feishu.working": "처리 중…",
   "feishu.app": "봇",
   "feishu.defaultApp": "기본 앱",
-  "feishu.directoryApp": "디렉터리 기본값",
-  "feishu.directory": "디렉터리",
   "feishu.refused": "연결되지 않았습니다. 이유는 터미널에 표시됩니다.",
   "feishu.footerConnected": "이 세션만 연결됨",
   "feishu.footerReconnects": "이 세션을 다시 열면 자동으로 다시 연결됩니다",

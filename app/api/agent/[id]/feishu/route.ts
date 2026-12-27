@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * asks the live session to run `/feishu` (a slash command runs at once and never reaches the model).
  *
  *   GET  /api/agent/[id]/feishu
- *        → { apps, directoryApp, binding, connected, statusText, cwd }
+ *        → { apps, directoryApp, binding, connected, statusText }  (directoryApp = what the dialog pre-selects)
  *   POST /api/agent/[id]/feishu { action: "connect", app?: string | null } | { action: "disconnect" }
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +27,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       directoryApp: readFeishuDirectoryApp(where.cwd),
       binding: feishuBindingFor(where.sessionFile),
       ...feishuState(id),
-      cwd: where.cwd,
     });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });

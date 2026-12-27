@@ -693,8 +693,6 @@ export const enMessages = {
   "feishu.working": "Working…",
   "feishu.app": "Bot",
   "feishu.defaultApp": "Default app",
-  "feishu.directoryApp": "Directory default",
-  "feishu.directory": "Directory",
   "feishu.refused": "Not connected; the terminal shows the reason.",
   "feishu.footerConnected": "Only this session is connected",
   "feishu.footerReconnects": "Reconnects by itself when this session is opened again",

@@ -693,8 +693,6 @@ export const zhCNLocale: LocalePlugin = {
     "feishu.working": "处理中…",
     "feishu.app": "机器人",
     "feishu.defaultApp": "默认应用",
-    "feishu.directoryApp": "目录默认",
-    "feishu.directory": "目录",
     "feishu.refused": "未连上，原因见终端提示。",
     "feishu.footerConnected": "只连接了这条会话",
     "feishu.footerReconnects": "这条会话再次打开时自动重连",

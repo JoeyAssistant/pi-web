@@ -5,8 +5,6 @@ import { useI18n } from "@/hooks/useI18n";
 import {
   ConfigButton,
   ConfigDetailActions,
-  ConfigDetailGrid,
-  ConfigDetailGridRow,
   ConfigDetailHeader,
   ConfigDetailHeaderInfo,
   ConfigDetailStack,
@@ -18,7 +16,6 @@ import {
   ConfigPanelShell,
   ConfigStatusDot,
 } from "@/components/SettingsUi";
-import { shortenPath } from "@/lib/display-path";
 import { maskAppId, type FeishuApp } from "@/lib/feishu/app-types";
 
 interface Binding { app: string | null; at: string }
@@ -28,7 +25,6 @@ interface Status {
   binding: Binding | null;
   connected: string | null;
   statusText: string | null;
-  cwd: string;
 }
 interface Result extends Omit<Status, "apps" | "cwd"> { ok: boolean; error?: string }
 
@@ -102,7 +98,7 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
   }, [result]);
 
   const apply = (body: Pick<Result, "binding" | "connected" | "statusText">) => {
-    setStatus((prev) => (prev ? { ...prev, ...body, directoryApp: prev.directoryApp } : prev));
+    setStatus((prev) => (prev ? { ...prev, ...body } : prev));
   };
 
   /** Re-read until the status is neither 连接中 nor absent-after-connect, or the budget runs out. */
@@ -214,17 +210,6 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
                   ))}
                 </select>
               </ConfigField>
-
-              <ConfigDetailGrid>
-                <ConfigDetailGridRow label={t("feishu.directoryApp")}>
-                  {status.directoryApp
-                    ? appLabel(status.apps.find((a) => a.name === status.directoryApp) ?? { name: status.directoryApp, appId: null, botName: null }, t("feishu.defaultApp"))
-                    : t("feishu.defaultApp")}
-                </ConfigDetailGridRow>
-                <ConfigDetailGridRow label={t("feishu.directory")} mono>
-                  <span title={status.cwd}>{shortenPath(status.cwd)}</span>
-                </ConfigDetailGridRow>
-              </ConfigDetailGrid>
             </>
           )}
         </ConfigDetailStack>

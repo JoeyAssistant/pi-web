@@ -693,8 +693,6 @@ export const ruLocale: LocalePlugin = {
   "feishu.working": "Выполняется…",
   "feishu.app": "Бот",
   "feishu.defaultApp": "Приложение по умолчанию",
-  "feishu.directoryApp": "По умолчанию в каталоге",
-  "feishu.directory": "Каталог",
   "feishu.refused": "Не подключено; причина — в терминале.",
   "feishu.footerConnected": "Подключена только эта сессия",
   "feishu.footerReconnects": "Переподключится сама, когда эту сессию откроют снова",

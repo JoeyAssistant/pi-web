@@ -693,8 +693,6 @@ export const arLocale: LocalePlugin = {
   "feishu.working": "جارٍ التنفيذ…",
   "feishu.app": "البوت",
   "feishu.defaultApp": "التطبيق الافتراضي",
-  "feishu.directoryApp": "افتراضي المجلد",
-  "feishu.directory": "المجلد",
   "feishu.refused": "لم يتم الاتصال؛ السبب ظاهر في الطرفية.",
   "feishu.footerConnected": "هذه الجلسة وحدها المتصلة",
   "feishu.footerReconnects": "يعيد الاتصال تلقائيًا عند فتح هذه الجلسة مجددًا",
