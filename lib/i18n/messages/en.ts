@@ -701,6 +701,7 @@ export const enMessages = {
   "feishu.connectedToast": "Feishu connected{app}",
   "feishu.connectedAppSuffix": " (app {app})",
   "feishu.disconnectedToast": "Feishu disconnected",
+  "feishu.notYetConnected": "This directory auto-connects; this session has not connected yet",
   "sidebar.forkedToast": "Forked “{title}”",
   "sidebar.forkNotFound": "This session no longer exists",
   "sidebar.forkUnsaved": "This session hasn’t been saved yet. Send a message first.",

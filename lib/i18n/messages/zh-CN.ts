@@ -701,6 +701,7 @@ export const zhCNLocale: LocalePlugin = {
     "feishu.connectedToast": "已接入飞书{app}",
     "feishu.connectedAppSuffix": "（应用 {app}）",
     "feishu.disconnectedToast": "已断开飞书",
+    "feishu.notYetConnected": "这个目录会自动连接，但这条会话还没连上",
     "sidebar.forkedToast": "已分叉「{title}」",
     "sidebar.forkNotFound": "该会话已不存在",
     "sidebar.forkUnsaved": "该会话尚未保存，请先发送一条消息。",

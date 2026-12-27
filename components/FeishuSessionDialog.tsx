@@ -6,8 +6,8 @@ import { ConfigButton, ConfigEmptyState, ConfigNotice, ConfigPanelShell, ConfigS
 import { maskAppId, type FeishuApp } from "@/lib/feishu/app-types";
 
 interface Binding { app: string | null; autoStart: boolean; configured: boolean }
-interface Status { apps: FeishuApp[]; binding: Binding; connected: string | null; cwd: string; error?: string }
-interface Result { ok: boolean; connected: string | null; binding: Binding; error?: string }
+interface Status { apps: FeishuApp[]; binding: Binding; connected: string | null; statusText: string | null; cwd: string; error?: string }
+interface Result { ok: boolean; connected: string | null; statusText: string | null; binding: Binding; error?: string }
 
 /**
  * 「飞书」for one session: is this session connected to a Feishu bot, which app it is bound to,
@@ -57,7 +57,7 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
         body: JSON.stringify({ action, app: action === "connect" ? app || null : undefined }),
       });
       const body = (await res.json().catch(() => ({}))) as Result;
-      setStatus((prev) => (prev && body.binding ? { ...prev, binding: body.binding, connected: body.connected } : prev));
+      setStatus((prev) => (prev && body.binding ? { ...prev, binding: body.binding, connected: body.connected, statusText: body.statusText } : prev));
       setResult(body);
       if (body.ok) {
         onDone(action === "connect"
@@ -65,7 +65,7 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
           : t("feishu.disconnectedToast"));
       }
     } catch (error) {
-      setResult({ ok: false, connected: null, binding: status?.binding ?? { app: null, autoStart: false, configured: false }, error: error instanceof Error ? error.message : String(error) });
+      setResult({ ok: false, connected: null, statusText: status?.statusText ?? null, binding: status?.binding ?? { app: null, autoStart: false, configured: false }, error: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusy("");
     }
@@ -95,6 +95,12 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
                 <ConfigStatusDot active={connected} />
                 <span>{connected ? t("feishu.stateConnected") : t("feishu.stateDisconnected")}</span>
                 {status.connected && <span style={{ color: "var(--text-muted)" }}>· {status.connected.replace(/^📱\s*/, "")}</span>}
+              {!status.connected && status.statusText && (
+                <span style={{ color: "var(--warning)" }}>· {status.statusText.replace(/^📱\s*/, "")}</span>
+              )}
+              {!status.connected && !status.statusText && status.binding.autoStart && (
+                <span style={{ color: "var(--text-dim)" }}>· {t("feishu.notYetConnected")}</span>
+              )}
               </div>
               <div className="config-footer-actions">
                 {connected ? (

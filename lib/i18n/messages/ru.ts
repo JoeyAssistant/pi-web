@@ -701,6 +701,7 @@ export const ruLocale: LocalePlugin = {
     "feishu.connectedToast": "Feishu подключён{app}",
     "feishu.connectedAppSuffix": " (приложение {app})",
     "feishu.disconnectedToast": "Feishu отключён",
+    "feishu.notYetConnected": "Этот каталог подключается сам, но эта сессия ещё не подключилась",
     "sidebar.forkedToast": "Создана ветка «{title}»",
     "sidebar.forkNotFound": "Этот сеанс больше не существует",
     "sidebar.forkUnsaved": "Этот сеанс ещё не сохранён. Сначала отправьте сообщение.",

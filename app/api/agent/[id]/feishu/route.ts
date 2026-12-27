@@ -19,12 +19,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   try {
     const cwd = await sessionCwd(id);
     if (!cwd) return NextResponse.json({ error: "Session not found" }, { status: 404 });
-    return NextResponse.json({
-      apps: listFeishuApps(),
-      binding: readFeishuBinding(cwd),
-      connected: getRpcSession(id)?.getExtensionStatus("feishu-handoff") ?? null,
-      cwd,
-    });
+    return NextResponse.json({ apps: listFeishuApps(), binding: readFeishuBinding(cwd), ...feishuState(id), cwd });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
@@ -67,19 +62,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       ({ session } = await startRpcSession(id, filePath, undefined, {}));
     }
     await session.send({ type: "prompt", message: command, expandPromptTemplates: true });
-    const connected = session.getExtensionStatus("feishu-handoff") ?? null;
-    // The extension reports refusal (bot held by another pi) through the status/notification,
-    // not by throwing: a connect that did not end in "已连接" is reported as such.
-    const ok = body.action === "connect" ? /已连接/.test(connected ?? "") : connected === null;
+    const state = feishuState(id);
+    // The extension reports a refusal (bot held by another pi, no credentials…) through its
+    // status text rather than by throwing: a connect counts only when the status says 已连接.
+    const ok = body.action === "connect" ? state.connected !== null : state.statusText === null;
     return NextResponse.json({
       ok,
-      connected,
+      ...state,
       binding: readFeishuBinding(cwd),
-      ...(body.action === "connect" && !ok && connected ? { error: connected } : {}),
+      ...(body.action === "connect" && !ok && state.statusText ? { error: state.statusText } : {}),
     }, { status: ok ? 200 : 409 });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
+}
+
+/**
+ * What the extension's status bar says about Feishu in this session: `connected` is the text only
+ * when it reads 已连接; `statusText` is anything else it shows (连接中…, 被占用：…) so the page can
+ * say why it is not connected.
+ */
+function feishuState(id: string): { connected: string | null; statusText: string | null } {
+  const text = getRpcSession(id)?.getExtensionStatus("feishu-handoff") ?? null;
+  return { connected: text && /已连接/.test(text) ? text : null, statusText: text };
 }
 
 /** The directory a session runs in: the live wrapper knows; a cold one is read from its header. */

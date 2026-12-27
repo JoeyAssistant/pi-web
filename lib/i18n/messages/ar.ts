@@ -701,6 +701,7 @@ export const arLocale: LocalePlugin = {
     "feishu.connectedToast": "تم الاتصال بـ Feishu{app}",
     "feishu.connectedAppSuffix": " (التطبيق {app})",
     "feishu.disconnectedToast": "تم قطع الاتصال بـ Feishu",
+    "feishu.notYetConnected": "هذا المجلد يتصل تلقائيًا، لكن هذه الجلسة لم تتصل بعد",
     "sidebar.forkedToast": "تم تفريع “{title}”",
     "sidebar.forkNotFound": "هذه الجلسة لم تعد موجودة",
     "sidebar.forkUnsaved": "لم تُحفظ هذه الجلسة بعد. أرسل رسالة أولًا.",

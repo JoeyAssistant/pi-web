@@ -701,6 +701,7 @@ export const koLocale: LocalePlugin = {
     "feishu.connectedToast": "Feishu 연결됨{app}",
     "feishu.connectedAppSuffix": " (앱 {app})",
     "feishu.disconnectedToast": "Feishu 연결 해제됨",
+    "feishu.notYetConnected": "이 디렉터리는 자동 연결되지만 이 세션은 아직 연결되지 않았습니다",
     "sidebar.forkedToast": "“{title}” 포크됨",
     "sidebar.forkNotFound": "이 세션은 더 이상 존재하지 않습니다",
     "sidebar.forkUnsaved": "아직 저장되지 않은 세션입니다. 먼저 메시지를 보내세요.",
