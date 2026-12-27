@@ -19,20 +19,41 @@ export function feishuHandoffHome(): string {
   return process.env.PI_FEISHU_HANDOFF_HOME || join(homedir(), ".pi", "agent", "feishu-handoff");
 }
 
-/** Names of the Feishu apps the extension has credentials for (`apps/<name>.json`). */
-export function listFeishuApps(): string[] {
-  const dir = join(feishuHandoffHome(), "apps");
-  if (!existsSync(dir)) return [];
+import type { FeishuApp } from "./app-types";
+export type { FeishuApp } from "./app-types";
+
+const APP_ID_RE = /^cli_[0-9a-fA-F]{16}$/;
+
+function readAppId(file: string): string | null {
   try {
-    return readdirSync(dir)
-      .filter((f) => f.endsWith(".json"))
-      .map((f) => f.slice(0, -5))
-      .filter((n) => APP_NAME_RE.test(n))
-      .sort();
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as { appId?: unknown };
+    return typeof parsed.appId === "string" && APP_ID_RE.test(parsed.appId) ? parsed.appId : null;
   } catch {
-    return [];
+    return null;
   }
 }
+
+/** The apps the extension has credentials for: the default one first, then `apps/<name>.json` by name. */
+export function listFeishuApps(): FeishuApp[] {
+  const home = feishuHandoffHome();
+  const apps: FeishuApp[] = [];
+  const defaultId = readAppId(join(home, "credentials.json"));
+  if (defaultId) apps.push({ name: "", appId: defaultId });
+  const dir = join(home, "apps");
+  if (!existsSync(dir)) return apps;
+  try {
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+      const name = f.slice(0, -5);
+      if (!APP_NAME_RE.test(name)) continue;
+      apps.push({ name, appId: readAppId(join(dir, f)) });
+    }
+  } catch {
+    /* the directory vanished between the check and the read: what was read stands */
+  }
+  return apps;
+}
+
+
 
 export interface FeishuProjectBinding {
   /** Named app, or null for the extension's default app. */

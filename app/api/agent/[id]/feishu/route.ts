@@ -48,7 +48,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (body.action === "connect") {
       const app = typeof body.app === "string" && body.app ? body.app : null;
       const apps = listFeishuApps();
-      if (app && !apps.includes(app)) {
+      if (app && !apps.some((a) => a.name === app)) {
         return NextResponse.json({ error: `没有名为「${app}」的飞书应用`, apps }, { status: 400 });
       }
       // Persist first: the binding outlives this runtime (the next pi in this directory connects by itself),

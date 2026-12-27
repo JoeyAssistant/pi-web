@@ -1,0 +1,13 @@
+/** Client-safe: the shape of one Feishu app as the dialog lists it (no Node imports here). */
+export interface FeishuApp {
+  /** File name under `apps/`; `""` for the default app (the extension's `credentials.json`). */
+  name: string;
+  /** The bot's App ID as Feishu shows it (`cli_…`); null when the file does not carry a valid one. */
+  appId: string | null;
+}
+
+/** `cli_a9f6…ceb`: enough to recognise the bot in the Feishu console, not the whole id. */
+export function maskAppId(appId: string | null): string {
+  if (!appId) return "";
+  return `${appId.slice(0, 8)}…${appId.slice(-3)}`;
+}

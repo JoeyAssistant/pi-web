@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { ConfigButton, ConfigEmptyState, ConfigNotice, ConfigPanelShell, ConfigStatusDot } from "@/components/SettingsUi";
+import { maskAppId, type FeishuApp } from "@/lib/feishu/app-types";
 
 interface Binding { app: string | null; autoStart: boolean; configured: boolean }
-interface Status { apps: string[]; binding: Binding; connected: string | null; cwd: string; error?: string }
+interface Status { apps: FeishuApp[]; binding: Binding; connected: string | null; cwd: string; error?: string }
 interface Result { ok: boolean; connected: string | null; binding: Binding; error?: string }
 
 /**
@@ -71,7 +72,8 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
   };
 
   const connected = !!status?.connected;
-  const options = status ? ["" , ...status.apps] : [];
+  // Options carry the bot's App ID so "default app" is not a guess: it is the one with this `cli_…`.
+  const options = status?.apps ?? [];
 
   return (
     <ConfigPanelShell
@@ -116,8 +118,10 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
                   onChange={(e) => setApp(e.target.value)}
                   disabled={connected || busy !== ""}
                 >
-                  {options.map((name) => (
-                    <option key={name || "default"} value={name}>{name || t("feishu.defaultApp")}</option>
+                  {options.map((option) => (
+                    <option key={option.name || "default"} value={option.name}>
+                      {`${option.name || t("feishu.defaultApp")}${option.appId ? ` · ${maskAppId(option.appId)}` : ""}`}
+                    </option>
                   ))}
                 </select>
               </label>
