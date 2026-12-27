@@ -1,10 +1,9 @@
 import { listSessionSummaries } from "@/lib/session-reader";
-import { getRpcSession } from "@/lib/rpc-manager";
 import { listFeishuApps, feishuHandoffHome } from "./apps";
 import { withBotNames } from "./app-names";
 import { readFeishuBindings } from "./bindings";
 import { readFeishuLock } from "./locks";
-import { feishuStateOf } from "./session-actions";
+import { holderOfSession } from "./session-actions";
 import { planFeishuOverview, type OverviewSession } from "./overview-plan";
 
 /** Everything Settings › Feishu shows, read from what the extension keeps (never written here). */
@@ -28,9 +27,9 @@ export async function feishuOverview() {
       }
       return null;
     },
-    stateOf(sessionId) {
-      const state = feishuStateOf(sessionId);
-      return { connected: state.connected !== null, statusText: getRpcSession(sessionId)?.isAlive() ? state.statusText : null };
+    stateOf(_sessionId, sessionFile) {
+      // From the lock, not the status bar: the bar's text changes while a task runs.
+      return { connected: holderOfSession(sessionFile)?.connection === "connected", statusText: null };
     },
   });
 }

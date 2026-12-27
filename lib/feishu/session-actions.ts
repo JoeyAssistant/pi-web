@@ -1,7 +1,9 @@
+import { join } from "path";
 import { getRpcSession, startRpcSession } from "@/lib/rpc-manager";
 import { readSessionHeader, resolveSessionPath } from "@/lib/session-reader";
-import { listFeishuApps } from "./apps";
+import { feishuHandoffHome, listFeishuApps } from "./apps";
 import { feishuBindingFor, type FeishuSessionBinding } from "./bindings";
+import { readFeishuLock, type FeishuHolder } from "./locks";
 
 /**
  * Ask a session's pi-feishu-handoff extension to connect it to Feishu or disconnect it. The
@@ -18,20 +20,44 @@ export interface FeishuActionState {
 export type FeishuActionResult = FeishuActionState & { ok: boolean; error?: string };
 
 class FeishuActionError extends Error {
-  constructor(message: string, readonly status: number) {
+  readonly status: number;
+  constructor(message: string, status: number) {
     super(message);
     this.name = "FeishuActionError";
+    this.status = status;
   }
 }
 
 /**
- * What the extension's status bar says about Feishu in a session: `connected` is the text only
- * when it reads 已连接; `statusText` is anything else it shows (连接中…, 被占用：…) so a page can
- * say why it is not connected.
+ * Whether a session holds a bot's connection, from the extension's gateway locks — never from
+ * the status bar, whose text changes with what the session is doing (a running task reads
+ * 「任务进行中 · 镜像到飞书」 while the link is up). The lock's `connection` is what the
+ * extension's transport last reported.
  */
-export function feishuStateOf(id: string): { connected: string | null; statusText: string | null } {
+export function holderOfSession(sessionFile: string | null | undefined): FeishuHolder | null {
+  if (!sessionFile) return null;
+  const key = join(sessionFile.trim());
+  const home = feishuHandoffHome();
+  for (const app of listFeishuApps()) {
+    if (!app.appId) continue;
+    const holder = readFeishuLock(app.appId, home);
+    if (holder?.sessionFile && join(holder.sessionFile) === key) return holder;
+  }
+  return null;
+}
+
+const CONNECTED_TEXT = "📱 飞书已连接";
+
+/**
+ * A session's Feishu state: `connected` is set only while its lock says the transport is up;
+ * `statusText` is what the status bar shows while it is not (连接中…, 被占用：…), so a page can
+ * say why.
+ */
+export function feishuStateOf(id: string, sessionFile?: string | null): { connected: string | null; statusText: string | null } {
+  const holder = holderOfSession(sessionFile ?? getRpcSession(id)?.sessionFile);
+  if (holder?.connection === "connected") return { connected: CONNECTED_TEXT, statusText: null };
   const text = getRpcSession(id)?.getExtensionStatus("feishu-handoff") ?? null;
-  return { connected: text && /已连接/.test(text) ? text : null, statusText: text };
+  return { connected: null, statusText: text && /已连接/.test(text) ? null : text };
 }
 
 /** Where a session lives: the live wrapper knows; a cold one is read from its file's header. */
@@ -45,7 +71,8 @@ export async function sessionWhere(id: string): Promise<{ cwd: string; sessionFi
 }
 
 export function feishuSessionState(id: string, sessionFile?: string | null): FeishuActionState {
-  return { ...feishuStateOf(id), binding: feishuBindingFor(sessionFile ?? getRpcSession(id)?.sessionFile) };
+  const file = sessionFile ?? getRpcSession(id)?.sessionFile ?? null;
+  return { ...feishuStateOf(id, file), binding: feishuBindingFor(file) };
 }
 
 async function runFeishuCommand(id: string, command: string): Promise<string> {
@@ -68,7 +95,7 @@ export async function connectSessionToFeishu(id: string, app: string | null): Pr
   const sessionFile = await runFeishuCommand(id, app ? `/feishu ${app}` : "/feishu");
   const state = feishuSessionState(id, sessionFile);
   // The extension reports a refusal (bot held by another pi, no credentials…) through its
-  // status text rather than by throwing: a connect counts only when the status says 已连接.
+  // status text rather than by throwing: a connect counts only while the lock says connected.
   const ok = state.connected !== null;
   return { ok, ...state, ...(ok ? {} : { error: state.statusText ?? "未连上" }) };
 }

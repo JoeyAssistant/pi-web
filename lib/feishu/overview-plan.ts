@@ -43,12 +43,12 @@ export function planFeishuOverview(input: {
   holders: Record<string, FeishuHolder | null>;
   bindings: Record<string, FeishuSessionBinding>;
   lookup(sessionFile: string): OverviewSession | null;
-  stateOf(sessionId: string): { connected: boolean; statusText: string | null };
+  stateOf(sessionId: string, sessionFile: string): { connected: boolean; statusText: string | null };
 }): FeishuOverview {
   const bindings = Object.entries(input.bindings)
     .map(([sessionFile, binding]) => {
       const session = input.lookup(sessionFile) ?? { sessionId: "", sessionFile, cwd: "", sessionName: "", exists: false };
-      const state = session.sessionId ? input.stateOf(session.sessionId) : { connected: false, statusText: null };
+      const state = session.sessionId ? input.stateOf(session.sessionId, sessionFile) : { connected: false, statusText: null };
       return { ...session, app: binding.app, at: binding.at, connected: state.connected, statusText: state.statusText };
     })
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
