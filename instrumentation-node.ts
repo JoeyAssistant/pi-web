@@ -2,6 +2,7 @@ import { configureHttpDispatcherFromSettings } from "@/lib/http-dispatcher";
 import { closeAllAgentEventStreams } from "@/lib/agent-event-stream";
 import { applyCodemodeWorkerDefault } from "@/lib/codemode-workers";
 import { exitWithLauncher, ignoreClosedOutput } from "@/lib/server-process";
+import { restoreFeishuSessions } from "@/lib/feishu/restore";
 
 export function registerNodeInstrumentation(): void {
   // Before anything else: a dead stdout or stderr must not become an
@@ -31,5 +32,17 @@ export function registerNodeInstrumentation(): void {
   // the launcher opens the browser only once the first page is served, after
   // it (bin/browser-opener.js), and the routes reuse Node's cached module.
   // A failure is left for the routes' own import to report.
-  import("@earendil-works/pi-coding-agent").catch(() => {});
+  //
+  // Then, once per server process: the sessions bound to Feishu (the extension's
+  // bindings.json) went offline with the last process. Reopen each, and its
+  // pi-feishu-handoff extension reconnects on session_start — a restart costs a
+  // few seconds of downtime, not the binding.
+  const restored = Symbol.for("@agegr/pi-web/feishu-restored/v1");
+  const globals = globalThis as typeof globalThis & Record<symbol, boolean>;
+  if (!globals[restored]) {
+    globals[restored] = true;
+    void import("@earendil-works/pi-coding-agent")
+      .then(() => restoreFeishuSessions())
+      .catch((error: unknown) => console.error("[pi-web] feishu: could not restore bound sessions", error));
+  }
 }

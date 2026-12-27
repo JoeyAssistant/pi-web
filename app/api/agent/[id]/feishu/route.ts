@@ -2,25 +2,33 @@ import { NextResponse } from "next/server";
 import { getRpcSession, startRpcSession } from "@/lib/rpc-manager";
 import { readSessionHeader, resolveSessionPath } from "@/lib/session-reader";
 import { errorMessage } from "@/lib/errors";
-import { listFeishuApps, readFeishuBinding, writeFeishuBinding } from "@/lib/feishu/apps";
+import { listFeishuApps, readFeishuDirectoryApp } from "@/lib/feishu/apps";
+import { feishuBindingFor } from "@/lib/feishu/bindings";
 import { withBotNames } from "@/lib/feishu/app-names";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Feishu for one session — the pi-feishu-handoff extension does the connecting; this route only
- * reads/edits the binding in the session directory's `.pi/settings.json` and asks the live
- * session to run `/feishu` (a slash command executes at once and never reaches the model).
+ * Feishu for one session. The pi-feishu-handoff extension owns everything — the connection, the
+ * session binding (`bindings.json`), the directory's default app. This route only reads those and
+ * asks the live session to run `/feishu` (a slash command runs at once and never reaches the model).
  *
- *   GET  /api/agent/[id]/feishu                 → { apps, binding, connected, holder? }
+ *   GET  /api/agent/[id]/feishu
+ *        → { apps, directoryApp, binding, connected, statusText, cwd }
  *   POST /api/agent/[id]/feishu { action: "connect", app?: string | null } | { action: "disconnect" }
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
-    const cwd = await sessionCwd(id);
-    if (!cwd) return NextResponse.json({ error: "Session not found" }, { status: 404 });
-    return NextResponse.json({ apps: await withBotNames(listFeishuApps()), binding: readFeishuBinding(cwd), ...feishuState(id), cwd });
+    const where = await sessionWhere(id);
+    if (!where) return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    return NextResponse.json({
+      apps: await withBotNames(listFeishuApps()),
+      directoryApp: readFeishuDirectoryApp(where.cwd),
+      binding: feishuBindingFor(where.sessionFile),
+      ...feishuState(id),
+      cwd: where.cwd,
+    });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
@@ -35,32 +43,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "请求体不是合法 JSON" }, { status: 400 });
   }
   try {
-    const cwd = await sessionCwd(id);
-    if (!cwd) return NextResponse.json({ error: "Session not found" }, { status: 404 });
     if (body.action !== "connect" && body.action !== "disconnect") {
       return NextResponse.json({ error: "action 必须是 connect 或 disconnect" }, { status: 400 });
     }
-    let command = "/feishu";
+    const where = await sessionWhere(id);
+    if (!where) return NextResponse.json({ error: "Session not found" }, { status: 404 });
+    let command: string;
     if (body.action === "connect") {
+      // No app given: the directory's default (or the default app) — the extension decides.
       const app = typeof body.app === "string" && body.app ? body.app : null;
-      const apps = listFeishuApps();
-      if (app && !apps.some((a) => a.name === app)) {
-        return NextResponse.json({ error: `没有名为「${app}」的飞书应用`, apps }, { status: 400 });
+      if (app && !listFeishuApps().some((a) => a.name === app)) {
+        return NextResponse.json({ error: `没有名为「${app}」的飞书应用`, apps: listFeishuApps() }, { status: 400 });
       }
-      // Persist first: the binding outlives this runtime (the next pi in this directory connects by itself),
-      // and `/feishu <app>` reads the app from the settings.
-      writeFeishuBinding(cwd, { app, autoStart: true });
       command = app ? `/feishu ${app}` : "/feishu";
     } else {
-      writeFeishuBinding(cwd, { autoStart: false });
       command = "/feishu off";
     }
 
     let session = getRpcSession(id);
     if (!session?.isAlive()) {
-      const filePath = await resolveSessionPath(id);
-      if (!filePath) return NextResponse.json({ error: "Session not found" }, { status: 404 });
-      ({ session } = await startRpcSession(id, filePath, undefined, {}));
+      if (!where.sessionFile) return NextResponse.json({ error: "Session not found" }, { status: 404 });
+      ({ session } = await startRpcSession(id, where.sessionFile, where.cwd, {}));
     }
     await session.send({ type: "prompt", message: command, expandPromptTemplates: true });
     const state = feishuState(id);
@@ -70,7 +73,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({
       ok,
       ...state,
-      binding: readFeishuBinding(cwd),
+      binding: feishuBindingFor(session.sessionFile || where.sessionFile),
+      directoryApp: readFeishuDirectoryApp(where.cwd),
       ...(body.action === "connect" && !ok && state.statusText ? { error: state.statusText } : {}),
     }, { status: ok ? 200 : 409 });
   } catch (error) {
@@ -88,10 +92,12 @@ function feishuState(id: string): { connected: string | null; statusText: string
   return { connected: text && /已连接/.test(text) ? text : null, statusText: text };
 }
 
-/** The directory a session runs in: the live wrapper knows; a cold one is read from its header. */
-async function sessionCwd(id: string): Promise<string | null> {
+/** Where a session lives: the live wrapper knows; a cold one is read from its file's header. */
+async function sessionWhere(id: string): Promise<{ cwd: string; sessionFile: string | null } | null> {
   const live = getRpcSession(id);
-  if (live?.isAlive()) return live.cwd;
+  if (live?.isAlive()) return { cwd: live.cwd, sessionFile: live.sessionFile || null };
   const filePath = await resolveSessionPath(id);
-  return filePath ? readSessionHeader(filePath)?.cwd ?? null : null;
+  if (!filePath) return null;
+  const cwd = readSessionHeader(filePath)?.cwd;
+  return cwd ? { cwd, sessionFile: filePath } : null;
 }

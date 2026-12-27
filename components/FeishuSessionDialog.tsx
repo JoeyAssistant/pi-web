@@ -1,24 +1,62 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { ConfigButton, ConfigEmptyState, ConfigNotice, ConfigPanelShell, ConfigStatusDot } from "@/components/SettingsUi";
+import {
+  ConfigButton,
+  ConfigDetailActions,
+  ConfigDetailGrid,
+  ConfigDetailGridRow,
+  ConfigDetailHeader,
+  ConfigDetailHeaderInfo,
+  ConfigDetailStack,
+  ConfigDetailTitle,
+  ConfigField,
+  ConfigFooter,
+  ConfigFooterStatus,
+  ConfigNotice,
+  ConfigPanelShell,
+  ConfigStatusDot,
+} from "@/components/SettingsUi";
+import { shortenPath } from "@/lib/display-path";
 import { maskAppId, type FeishuApp } from "@/lib/feishu/app-types";
 
-/** 「指挥官助手 · cli_a9f6…ceb」; the App ID stays so two bots with one name are still told apart. */
-export function feishuAppLabel(app: FeishuApp & { botName?: string | null }, fallback: string): string {
+interface Binding { app: string | null; at: string }
+interface Status {
+  apps: Array<FeishuApp & { botName: string | null }>;
+  directoryApp: string | null;
+  binding: Binding | null;
+  connected: string | null;
+  statusText: string | null;
+  cwd: string;
+}
+interface Result extends Omit<Status, "apps" | "cwd"> { ok: boolean; error?: string }
+
+// The same control metrics as the settings panels (AgentsConfig, ModelsConfig): one look everywhere.
+const inputStyle: CSSProperties = {
+  width: "100%",
+  minWidth: 0,
+  height: 34,
+  padding: "0 9px",
+  border: "1px solid var(--border)",
+  borderRadius: 5,
+  background: "var(--bg)",
+  color: "var(--text)",
+  fontSize: 12,
+  outline: "none",
+};
+const disabledInputStyle: CSSProperties = { background: "var(--bg-panel)", color: "var(--text-dim)", cursor: "default" };
+
+/** 「指挥官助手 · cli_a9f6…ceb」: the bot's name, and the App ID so two bots with one name are still told apart. */
+function appLabel(app: FeishuApp, fallback: string): string {
   const who = app.botName || app.name || fallback;
   return app.appId ? `${who} · ${maskAppId(app.appId)}` : who;
 }
 
-interface Binding { app: string | null; autoStart: boolean; configured: boolean }
-interface Status { apps: Array<FeishuApp & { botName: string | null }>; binding: Binding; connected: string | null; statusText: string | null; cwd: string; error?: string }
-interface Result { ok: boolean; connected: string | null; statusText: string | null; binding: Binding; error?: string }
-
 /**
- * 「飞书」for one session: is this session connected to a Feishu bot, which app it is bound to,
- * and connect / disconnect. The pi-feishu-handoff extension does the work; this only edits the
- * binding and asks the session to run `/feishu`.
+ * Feishu for one session: is *this* session connected, to which bot, and connect / disconnect.
+ * The pi-feishu-handoff extension owns the connection and the binding; this only reads its state
+ * and asks the session to run `/feishu`.
  */
 export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }: {
   sessionId: string;
@@ -42,7 +80,11 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
         if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
         return body;
       })
-      .then((body) => { if (!cancelled) { setStatus(body); setApp(body.binding.app ?? ""); } })
+      .then((body) => {
+        if (cancelled) return;
+        setStatus(body);
+        setApp(body.binding?.app ?? body.directoryApp ?? "");
+      })
       .catch((error) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); });
     return () => { cancelled = true; };
   }, [sessionId]);
@@ -55,9 +97,30 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
 
   useEffect(() => {
     if (!result) return;
-    const timer = setTimeout(() => setResult(null), 6000);
+    const timer = setTimeout(() => setResult(null), 8000);
     return () => clearTimeout(timer);
   }, [result]);
+
+  const apply = (body: Pick<Result, "binding" | "connected" | "statusText">) => {
+    setStatus((prev) => (prev ? { ...prev, ...body, directoryApp: prev.directoryApp } : prev));
+  };
+
+  /** Re-read until the status is neither 连接中 nor absent-after-connect, or the budget runs out. */
+  const pollUntilSettled = async (budgetMs: number) => {
+    const until = Date.now() + budgetMs;
+    while (Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      try {
+        const res = await fetch(`/api/agent/${encodeURIComponent(sessionId)}/feishu`);
+        if (!res.ok) return;
+        const body = (await res.json()) as Status;
+        apply(body);
+        if (body.connected || !/连接中/.test(body.statusText ?? "")) return;
+      } catch {
+        return;
+      }
+    }
+  };
 
   const run = async (action: "connect" | "disconnect") => {
     setBusy(action);
@@ -69,43 +132,29 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
         body: JSON.stringify({ action, app: action === "connect" ? app || null : undefined }),
       });
       const body = (await res.json().catch(() => ({}))) as Result;
-      setStatus((prev) => (prev && body.binding ? { ...prev, binding: body.binding, connected: body.connected, statusText: body.statusText } : prev));
+      apply(body);
       setResult(body);
-      // The connection can settle a moment after the command returns (WebSocket handshake):
-      // look again for a few seconds so the dialog ends on the true state, not on 连接中….
-      if (body.ok || /连接中/.test(body.statusText ?? "")) void pollUntilSettled(action === "connect" ? 6000 : 2000);
       if (body.ok) {
-        onDone(action === "connect"
-          ? t("feishu.connectedToast", { app: body.binding.app ?? "" })
-          : t("feishu.disconnectedToast"));
+        const suffix = body.binding?.app ? t("feishu.connectedAppSuffix", { app: body.binding.app }) : "";
+        onDone(action === "connect" ? t("feishu.connectedToast", { app: suffix }) : t("feishu.disconnectedToast"));
       }
+      if (body.ok || /连接中/.test(body.statusText ?? "")) void pollUntilSettled(action === "connect" ? 6000 : 2000);
     } catch (error) {
-      setResult({ ok: false, connected: null, statusText: status?.statusText ?? null, binding: status?.binding ?? { app: null, autoStart: false, configured: false }, error: error instanceof Error ? error.message : String(error) });
+      setResult({ ok: false, connected: null, statusText: status?.statusText ?? null, binding: status?.binding ?? null, directoryApp: status?.directoryApp ?? null, error: error instanceof Error ? error.message : String(error) });
     } finally {
       setBusy("");
     }
   };
 
-  /** Re-read the status until it is neither 连接中 nor absent-after-connect, or the budget runs out. */
-  const pollUntilSettled = async (budgetMs: number) => {
-    const until = Date.now() + budgetMs;
-    while (Date.now() < until) {
-      await new Promise((r) => setTimeout(r, 700));
-      try {
-        const res = await fetch(`/api/agent/${encodeURIComponent(sessionId)}/feishu`);
-        if (!res.ok) return;
-        const body = (await res.json()) as Status;
-        setStatus((prev) => (prev ? { ...prev, connected: body.connected, statusText: body.statusText } : body));
-        if (body.connected || !/连接中/.test(body.statusText ?? "")) return;
-      } catch {
-        return;
-      }
-    }
-  };
-
   const connected = !!status?.connected;
-  // Options carry the bot's App ID so "default app" is not a guess: it is the one with this `cli_…`.
-  const options = status?.apps ?? [];
+  const selected = status?.apps.find((a) => a.name === app) ?? null;
+  const footer = busy
+    ? t("feishu.working")
+    : connected
+      ? t("feishu.footerConnected", { app: selected?.botName ?? selected?.name ?? t("feishu.defaultApp") })
+      : status?.binding
+        ? t("feishu.footerReconnects")
+        : t("feishu.footerNotBound");
 
   return (
     <ConfigPanelShell
@@ -114,77 +163,73 @@ export function FeishuSessionDialog({ sessionId, sessionName, onClose, onDone }:
       subtitle={sessionName}
       onClose={onClose}
       closeLabel={t("feishu.close")}
-      width={520}
+      width={540}
       height="auto"
     >
-      <div className="config-detail" style={{ padding: "16px 20px 20px" }}>
-        {loadError && <ConfigNotice><ConfigEmptyState>{loadError}</ConfigEmptyState></ConfigNotice>}
-        {!status && !loadError && <ConfigEmptyState>{t("feishu.loading")}</ConfigEmptyState>}
-        {status && (
-          <>
-            <div className="config-footer" style={{ borderBottom: "1px solid var(--border)", paddingBottom: 12 }}>
-              <div className="config-footer-status" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <ConfigStatusDot active={connected} />
-                <span>{connected ? t("feishu.stateConnected") : t("feishu.stateDisconnected")}</span>
-                {status.connected && <span style={{ color: "var(--text-muted)" }}>· {status.connected.replace(/^📱\s*/, "")}</span>}
-              {!status.connected && status.statusText && (
-                <span style={{ color: "var(--warning)" }}>· {status.statusText.replace(/^📱\s*/, "")}</span>
-              )}
-              {!status.connected && !status.statusText && status.binding.autoStart && (
-                <span style={{ color: "var(--text-dim)" }}>· {t("feishu.notYetConnected")}</span>
-              )}
-              </div>
-              <div className="config-footer-actions">
-                {connected ? (
-                  <ConfigButton variant="danger" size="small" disabled={busy !== ""} onClick={() => run("disconnect")}>
-                    {busy === "disconnect" ? t("feishu.working") : t("feishu.disconnect")}
-                  </ConfigButton>
-                ) : (
-                  <ConfigButton variant="primary" size="small" disabled={busy !== ""} onClick={() => run("connect")}>
-                    {busy === "connect" ? t("feishu.working") : t("feishu.connect")}
-                  </ConfigButton>
-                )}
-              </div>
-            </div>
+      <div className="config-detail">
+        <ConfigDetailStack>
+          {loadError && <ConfigNotice>{loadError}</ConfigNotice>}
+          {!status && !loadError && <ConfigNotice>{t("feishu.loading")}</ConfigNotice>}
+          {status && (
+            <>
+              <ConfigDetailHeader>
+                <ConfigDetailHeaderInfo>
+                  <ConfigStatusDot active={connected} />
+                  <ConfigDetailTitle>
+                    {connected ? t("feishu.stateConnected") : t("feishu.stateDisconnected")}
+                  </ConfigDetailTitle>
+                </ConfigDetailHeaderInfo>
+                <ConfigDetailActions>
+                  {connected ? (
+                    <ConfigButton variant="danger" size="small" disabled={busy !== ""} onClick={() => run("disconnect")}>
+                      {busy === "disconnect" ? t("feishu.working") : t("feishu.disconnect")}
+                    </ConfigButton>
+                  ) : (
+                    <ConfigButton variant="primary" size="small" disabled={busy !== ""} onClick={() => run("connect")}>
+                      {busy === "connect" ? t("feishu.working") : t("feishu.connect")}
+                    </ConfigButton>
+                  )}
+                </ConfigDetailActions>
+              </ConfigDetailHeader>
 
-            <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("feishu.app")}</span>
+              {!connected && status.statusText && (
+                <ConfigNotice>{status.statusText.replace(/^📱\s*/, "")}</ConfigNotice>
+              )}
+              {result && !result.ok && !status.statusText && (
+                <ConfigNotice>{result.error ?? t("feishu.refused")}</ConfigNotice>
+              )}
+
+              <ConfigField label={t("feishu.app")}>
                 <select
-                  style={{ height: 32, border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg-panel)", color: "var(--text)", font: "inherit", fontSize: 13, padding: "0 10px" }}
+                  aria-label={t("feishu.app")}
+                  style={connected ? { ...inputStyle, ...disabledInputStyle } : inputStyle}
                   value={app}
-                  onChange={(e) => setApp(e.target.value)}
+                  onChange={(event) => setApp(event.target.value)}
                   disabled={connected || busy !== ""}
                 >
-                  {options.map((option) => (
+                  {status.apps.map((option) => (
                     <option key={option.name || "default"} value={option.name}>
-                      {feishuAppLabel(option, t("feishu.defaultApp"))}
+                      {appLabel(option, t("feishu.defaultApp"))}
                     </option>
                   ))}
                 </select>
-              </label>
-              <div style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", justifyContent: "space-between", gap: 12 }}>
-                <span>{t("feishu.autoStart")}</span>
-                <span>{status.binding.autoStart ? t("feishu.autoStartOn") : t("feishu.autoStartOff")}</span>
-              </div>
-              <div style={{ fontSize: 12, color: "var(--text-dim)", fontFamily: "var(--font-mono)", overflowWrap: "anywhere" }} title={status.cwd}>
-                {status.cwd}
-              </div>
-            </div>
+              </ConfigField>
 
-            {result && !result.ok && (
-              <div style={{ marginTop: 12 }}>
-                <ConfigNotice>{result.error ?? t("feishu.refused")}</ConfigNotice>
-              </div>
-            )}
-            {result && result.ok && (
-              <div style={{ marginTop: 12 }}>
-                <ConfigNotice>{t("feishu.bindingSaved", { dir: ".pi/settings.json" })}</ConfigNotice>
-              </div>
-            )}
-          </>
-        )}
+              <ConfigDetailGrid>
+                <ConfigDetailGridRow label={t("feishu.directoryApp")}>
+                  {status.directoryApp
+                    ? appLabel(status.apps.find((a) => a.name === status.directoryApp) ?? { name: status.directoryApp, appId: null, botName: null }, t("feishu.defaultApp"))
+                    : t("feishu.defaultApp")}
+                </ConfigDetailGridRow>
+                <ConfigDetailGridRow label={t("feishu.directory")} mono>
+                  <span title={status.cwd}>{shortenPath(status.cwd)}</span>
+                </ConfigDetailGridRow>
+              </ConfigDetailGrid>
+            </>
+          )}
+        </ConfigDetailStack>
       </div>
+      {status && <ConfigFooter status={<ConfigFooterStatus summary={footer} tone={result && !result.ok ? "warning" : "default"} />} />}
     </ConfigPanelShell>
   );
 }

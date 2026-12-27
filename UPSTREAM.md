@@ -4,11 +4,14 @@
 
 - fork 基线：`7e668475b98810b91d8ef0e86b1136018d30f837`（v0.25.0，2026-12-26）
 - 与上游的差异（同步时整体保留）：
-  - **飞书接入**：会话右键菜单「飞书…」→ 每条会话的接入状态、绑定的应用、接入 / 断开。
-    - `lib/feishu/apps.ts`：读 `apps/<name>.json` 的应用；读写项目 `.pi/settings.json` 的 `feishuHandoff` 段
+  - **飞书接入**：会话右键菜单「飞书…」→ 这条会话的接入状态、机器人、接入 / 断开。接入是**会话的属性**，不是目录的。
+    - `lib/feishu/apps.ts`：只读——`apps/<name>.json` 的应用清单、目录默认机器人（项目 `.pi/settings.json` 的 `feishuHandoff.app`）
+    - `lib/feishu/bindings.ts`：只读——扩展的 `bindings.json`（按会话文件记的绑定）、重启后要重开的会话清单（`planFeishuRestore`）
+    - `lib/feishu/restore.ts` + `instrumentation-node.ts`：服务启动后把已绑定的会话重新打开，扩展在 `session_start` 自行重连
     - `lib/feishu/app-names.ts`：用 tenant token 调 `/open-apis/bot/v3/info` 取机器人名称，按应用缓存 2 小时
-    - `app/api/agent/[id]/feishu/route.ts`：GET 状态 / POST 接入或断开（写绑定，再让该会话执行 `/feishu`）
-    - `components/FeishuSessionDialog.tsx`、`lib/sidebar-actions.ts` / `lib/sidebar-menus.ts` 的 `feishu` 项、六种语言的 `sidebar.feishu` / `feishu.*` 文案
+    - `app/api/agent/[id]/feishu/route.ts`：GET 状态 / POST 让该会话执行 `/feishu [app]` 或 `/feishu off`——**不写任何文件**，绑定、目录默认都由扩展落盘
+    - `components/FeishuSessionDialog.tsx`：用设置面板的积木（`ConfigPanelShell` / `ConfigDetail*` / `ConfigField` / `ConfigFooter`），控件尺寸与 Agents / Models 面板一致
+    - `lib/sidebar-actions.ts` / `lib/sidebar-menus.ts` 的 `feishu` 项、六种语言的 `sidebar.feishu` / `feishu.*` 文案
     - `lib/agent-session-wrapper.ts` 的 `getExtensionStatus(key)`
-  - **不做的事**：不连飞书、不管会话生死——连接由 pi-feishu-handoff 扩展完成，常驻由本宿主的空闲回收决定；扩展连接期间通过 pi-web 既有的 session-liveness 注册表声明活跃，宿主据此不回收它
+  - **不做的事**：不连飞书、不写扩展的文件、不管会话生死——连接由 pi-feishu-handoff 扩展完成，常驻由本宿主的空闲回收决定；扩展连接期间通过 pi-web 既有的 session-liveness 注册表声明活跃，宿主据此不回收它
 - 同步上游：以上游文件覆盖本仓，排除上述路径；然后 `tsc --noEmit`、`npm test`

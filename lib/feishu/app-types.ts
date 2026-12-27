@@ -4,6 +4,8 @@ export interface FeishuApp {
   name: string;
   /** The bot's App ID as Feishu shows it (`cli_…`); null when the file does not carry a valid one. */
   appId: string | null;
+  /** What Feishu calls the bot (from `bot/v3/info`); null before it has been fetched. */
+  botName?: string | null;
 }
 
 import { sliceText } from "@/lib/text-cut";
