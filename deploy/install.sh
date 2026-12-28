@@ -66,11 +66,13 @@ fi
 HEAD="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo nogit)"
 BUILT="$(cat "$REPO/.next/.built-commit" 2>/dev/null || true)"
 DIRTY="$(git -C "$REPO" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+REBUILT=0
 if [ ! -f .next/BUILD_ID ] || [ "$FORCE_BUILD" = 1 ] || [ "$BUILT" != "$HEAD" ]; then
   # 构建吃内存：给小机器（树莓派）留足堆，不然 webpack 会 OOM
   say "构建（next build）"
   NODE_OPTIONS="--max-old-space-size=${NODE_OPTIONS_MAX:-3072}" npm run build || die "构建失败"
   echo "$HEAD" > .next/.built-commit
+  REBUILT=1
 else
   say "构建已是最新（${HEAD}）"
 fi
@@ -92,14 +94,21 @@ else
 fi
 
 # ── 4/5. 服务与重启器 ──────────────────────────────────────────────────────
-render() { sed -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" -e "s|__PORT__|$PORT|g" "$1" > "$2"; }
+# 渲染模板；目标已是同样内容就不动它（返回 1）：没变化的安装不会重启正在跑的服务
+render() { local tmp; tmp="$(mktemp)"; sed -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" -e "s|__PORT__|$PORT|g" "$1" > "$tmp"
+           if [ -f "$2" ] && cmp -s "$tmp" "$2"; then rm -f "$tmp"; return 1; fi
+           cat "$tmp" > "$2"; rm -f "$tmp"; return 0; }
 if [ "$DO_START" = 1 ]; then
   case "$OS" in
     Darwin)
       mkdir -p "$HOME/Library/Logs/pi-web"
       AGENTS="$HOME/Library/LaunchAgents"; mkdir -p "$AGENTS"
-      render "$REPO/deploy/pi-web.plist" "$AGENTS/com.joeyassistant.pi-web.plist"
-      render "$REPO/deploy/pi-web-restart.plist" "$AGENTS/com.joeyassistant.pi-web-restart.plist"
+      SERVICE_CHANGED=0
+      render "$REPO/deploy/pi-web.plist" "$AGENTS/com.joeyassistant.pi-web.plist" && SERVICE_CHANGED=1
+      render "$REPO/deploy/pi-web-restart.plist" "$AGENTS/com.joeyassistant.pi-web-restart.plist" || true
+      if [ "$SERVICE_CHANGED" = 0 ] && [ "$REBUILT" = 0 ] && launchctl print "gui/$(id -u)/com.joeyassistant.pi-web" 2>/dev/null | grep -q "state = running"; then
+        say "服务配置与构建都没有变化：不重启正在运行的服务（要重启用 deploy/restart.sh）"
+      else
       # bootout 是异步的：label 还在就 bootstrap 会报 "Input/output error"——等它真的消失，再装入，装入失败就再试
       unload() { launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
                  for _ in $(seq 1 20); do launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 || return 0; sleep 0.5; done; }
@@ -108,15 +117,21 @@ if [ "$DO_START" = 1 ]; then
       unload com.joeyassistant.pi-web-restart
       unload com.joeyassistant.pi-web
       load com.joeyassistant.pi-web "$AGENTS/com.joeyassistant.pi-web.plist"
-      load com.joeyassistant.pi-web-restart "$AGENTS/com.joeyassistant.pi-web-restart.plist"
-      say "launchd：com.joeyassistant.pi-web 已加载（登录即启、崩溃重启）"
+        load com.joeyassistant.pi-web-restart "$AGENTS/com.joeyassistant.pi-web-restart.plist"
+        say "launchd：com.joeyassistant.pi-web 已加载（登录即启、崩溃重启）"
+      fi
       ;;
     *)
       UNITS="$HOME/.config/systemd/user"; mkdir -p "$UNITS" "$HOME/Library/Logs/pi-web"
-      render "$REPO/deploy/pi-web.service" "$UNITS/pi-web.service"
+      SERVICE_CHANGED=0
+      render "$REPO/deploy/pi-web.service" "$UNITS/pi-web.service" && SERVICE_CHANGED=1
       systemctl --user daemon-reload
       systemctl --user enable pi-web.service >/dev/null 2>&1 || true
-      systemctl --user restart pi-web.service
+      if [ "$SERVICE_CHANGED" = 1 ] || [ "$REBUILT" = 1 ] || ! systemctl --user is-active --quiet pi-web.service; then
+        systemctl --user restart pi-web.service
+      else
+        say "服务配置与构建都没有变化：不重启正在运行的服务（要重启用 deploy/restart.sh）"
+      fi
       say "systemd --user：pi-web.service 已启用并启动"
       if ! loginctl show-user "$USER" 2>/dev/null | grep -q '^Linger=yes'; then
         loginctl enable-linger "$USER" 2>/dev/null \
