@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.joeyassistant.pi-web-restart</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__REPO__/deploy/restart.sh</string>
+    <string>--run</string>
+  </array>
+  <!-- 不随登录启动；由 deploy/restart.sh 用 launchctl kickstart 触发。launchd 给它独立的进程组，
+       所以 pi-web 服务重启时它不会被一起杀掉。 -->
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>/tmp/pi-web-restart.log</string>
+  <key>StandardErrorPath</key><string>/tmp/pi-web-restart.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>__HOME__/.local/share/pi-node/current/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key><string>__HOME__</string>
+  </dict>
+</dict>
+</plist>

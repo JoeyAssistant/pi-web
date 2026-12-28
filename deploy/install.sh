@@ -1,0 +1,153 @@
+#!/bin/bash
+# pi-web 一键安装 / 升级（macOS 与 Linux）。
+#
+#   deploy/install.sh [--port 30141] [--password <口令>] [--extensions <扩展路径>]... [--force-build] [--no-start] [--yes]
+#
+# 做的事：
+#   1. node ≥ 22.19：有就用；没有就装 pi 官方安装器（它把 node 和 pi 一起装到 ~/.local/share/pi-node，不改系统 node）
+#   2. 依赖与构建：package-lock 变了才 npm ci；提交变了（或 --force-build）才 next build
+#   3. 登录密码：没有就生成一个 24 位随机口令，写到 ~/.pi/agent/pi-web/password（0600）
+#   4. 常驻服务：macOS 写 launchd 用户代理（登录即启、崩溃重启）；Linux 写 systemd 用户服务并尝试开启 linger
+#      （用户不登录也在跑；需要管理员授权，失败会提示一条命令）
+#   5. 重启器（deploy/restart.sh）：以后升级重启不会打断正在进行的对话
+#   6. --extensions：把扩展路径加进 ~/.pi/agent/settings.json 的 packages（幂等）
+#
+# 升级：git pull && deploy/install.sh
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PORT=30141; FORCE_BUILD=0; DO_START=1; ASSUME_YES=0; PASSWORD=""; EXTENSIONS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --port) PORT="$2"; shift 2;;
+    --password) PASSWORD="$2"; shift 2;;
+    --extensions) EXTENSIONS+=("$2"); shift 2;;
+    --force-build) FORCE_BUILD=1; shift;;
+    --no-start) DO_START=0; shift;;
+    --yes|-y) ASSUME_YES=1; shift;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    *) echo "未知参数：$1（--help 看用法）" >&2; exit 2;;
+  esac
+done
+
+say()  { printf '\033[1;34m[install]\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[install]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[install]\033[0m %s\n' "$*" >&2; exit 1; }
+ask()  { [ "$ASSUME_YES" = 1 ] && return 0; read -r -p "[install] $1 [y/N] " a; [ "$a" = y ] || [ "$a" = Y ]; }
+
+OS="$(uname -s)"
+PI_NODE="$HOME/.local/share/pi-node/current/bin"
+export PATH="$PI_NODE:$PATH"
+
+# ── 1. node ────────────────────────────────────────────────────────────────
+node_ok() { command -v node >/dev/null 2>&1 || return 1; node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=19)?0:1)'; }
+if ! node_ok; then
+  say "需要 node ≥ 22.19（当前：$(node --version 2>/dev/null || echo 无)）"
+  ask "用 pi 官方安装器安装 node 和 pi 到 ~/.local/share/pi-node？（不改系统 node）" || die "请自行安装 node ≥ 22.19 后重试"
+  curl -fsSL https://pi.dev/install.sh | sh || die "pi 安装器失败（网络？）"
+  hash -r
+  node_ok || die "安装器跑完了但仍没有可用的 node ≥ 22.19"
+fi
+say "node $(node --version)（$(command -v node)）"
+
+# ── 2. 依赖与构建 ──────────────────────────────────────────────────────────
+cd "$REPO"
+NEED_CI=0
+[ -d node_modules ] || NEED_CI=1
+[ -f node_modules/.package-lock.json ] && [ package-lock.json -nt node_modules/.package-lock.json ] && NEED_CI=1
+[ -f package-lock.json ] && [ ! -f node_modules/.package-lock.json ] && NEED_CI=1
+if [ "$NEED_CI" = 1 ]; then
+  say "安装依赖（npm ci）"
+  npm ci --no-audit --no-fund || die "npm ci 失败"
+else
+  say "依赖已是最新"
+fi
+
+HEAD="$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo nogit)"
+BUILT="$(cat "$REPO/.next/.built-commit" 2>/dev/null || true)"
+DIRTY="$(git -C "$REPO" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+if [ ! -f .next/BUILD_ID ] || [ "$FORCE_BUILD" = 1 ] || [ "$BUILT" != "$HEAD" ]; then
+  # 构建吃内存：给小机器（树莓派）留足堆，不然 webpack 会 OOM
+  say "构建（next build）"
+  NODE_OPTIONS="--max-old-space-size=${NODE_OPTIONS_MAX:-3072}" npm run build || die "构建失败"
+  echo "$HEAD" > .next/.built-commit
+else
+  say "构建已是最新（$HEAD）"
+fi
+[ "$DIRTY" != 0 ] && warn "工作区有 $DIRTY 个未提交的改动；它们没进这次构建，提交后重跑或加 --force-build"
+
+# ── 3. 密码 ────────────────────────────────────────────────────────────────
+PASS_FILE="$HOME/.pi/agent/pi-web/password"
+if [ -n "$PASSWORD" ]; then
+  mkdir -p "$(dirname "$PASS_FILE")" && chmod 700 "$(dirname "$PASS_FILE")"
+  umask 077; printf '%s' "$PASSWORD" > "$PASS_FILE"
+  say "密码已写入 $PASS_FILE"
+elif [ -s "$PASS_FILE" ]; then
+  say "沿用已有密码（$PASS_FILE）"
+else
+  mkdir -p "$(dirname "$PASS_FILE")" && chmod 700 "$(dirname "$PASS_FILE")"
+  umask 077; node -e 'console.log(require("crypto").randomBytes(18).toString("base64url"))' | tr -d '\n' > "$PASS_FILE"
+  chmod 600 "$PASS_FILE"
+  say "已生成登录密码并写入 $PASS_FILE（0600）：$(cat "$PASS_FILE")"
+fi
+
+# ── 4/5. 服务与重启器 ──────────────────────────────────────────────────────
+render() { sed -e "s|__REPO__|$REPO|g" -e "s|__HOME__|$HOME|g" -e "s|__PORT__|$PORT|g" "$1" > "$2"; }
+if [ "$DO_START" = 1 ]; then
+  case "$OS" in
+    Darwin)
+      mkdir -p "$HOME/Library/Logs/pi-web"
+      AGENTS="$HOME/Library/LaunchAgents"; mkdir -p "$AGENTS"
+      render "$REPO/deploy/pi-web.plist" "$AGENTS/com.joeyassistant.pi-web.plist"
+      render "$REPO/deploy/pi-web-restart.plist" "$AGENTS/com.joeyassistant.pi-web-restart.plist"
+      launchctl bootout "gui/$(id -u)/com.joeyassistant.pi-web-restart" 2>/dev/null || true
+      launchctl bootout "gui/$(id -u)/com.joeyassistant.pi-web" 2>/dev/null || true
+      launchctl bootstrap "gui/$(id -u)" "$AGENTS/com.joeyassistant.pi-web.plist"
+      launchctl bootstrap "gui/$(id -u)" "$AGENTS/com.joeyassistant.pi-web-restart.plist"
+      say "launchd：com.joeyassistant.pi-web 已加载（登录即启、崩溃重启）"
+      ;;
+    *)
+      UNITS="$HOME/.config/systemd/user"; mkdir -p "$UNITS" "$HOME/Library/Logs/pi-web"
+      render "$REPO/deploy/pi-web.service" "$UNITS/pi-web.service"
+      systemctl --user daemon-reload
+      systemctl --user enable pi-web.service >/dev/null 2>&1 || true
+      systemctl --user restart pi-web.service
+      say "systemd --user：pi-web.service 已启用并启动"
+      if ! loginctl show-user "$USER" 2>/dev/null | grep -q '^Linger=yes'; then
+        loginctl enable-linger "$USER" 2>/dev/null \
+          || warn "未能开启 linger：用户登出后服务会停。请管理员执行一次：sudo loginctl enable-linger $USER"
+      fi
+      ;;
+  esac
+fi
+
+# ── 6. 扩展 ────────────────────────────────────────────────────────────────
+if [ ${#EXTENSIONS[@]} -gt 0 ]; then
+  SETTINGS="$HOME/.pi/agent/settings.json"; mkdir -p "$(dirname "$SETTINGS")"
+  node - "$SETTINGS" "${EXTENSIONS[@]}" <<'NODE'
+const fs = require("fs");
+const [file, ...exts] = process.argv.slice(2);
+let data = {};
+try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* new file */ }
+const packages = new Set(Array.isArray(data.packages) ? data.packages : []);
+for (const ext of exts) {
+  if (!fs.existsSync(ext)) { console.error(`[install] 扩展路径不存在：${ext}`); process.exit(1); }
+  packages.add(fs.realpathSync(ext));
+}
+fs.writeFileSync(file, JSON.stringify({ ...data, packages: [...packages] }, null, 2) + "\n", { mode: 0o600 });
+console.log(`[install] 已登记扩展 → ${file}`);
+NODE
+fi
+
+# ── 收尾：等它应答 ─────────────────────────────────────────────────────────
+if [ "$DO_START" = 1 ]; then
+  for _ in $(seq 1 45); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$PORT/" || true)"
+    case "$code" in 200|307|302) break;; esac
+    sleep 2
+  done
+  case "${code:-}" in
+    200|307|302) say "已就绪：http://$(hostname 2>/dev/null || echo localhost):$PORT （密码见 $PASS_FILE）";;
+    *) die "服务 90 秒内未应答。看日志：tail ~/Library/Logs/pi-web/err.log（Linux 同路径）或 journalctl --user -u pi-web";;
+  esac
+fi
