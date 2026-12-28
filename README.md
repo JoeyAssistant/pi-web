@@ -1,3 +1,5 @@
+> **Fork of [agegr/pi-web](https://github.com/agegr/pi-web)** (v0.25.0) — this fork adds Feishu-handoff and pi-mesh integration, one-click deployment (launchd/systemd), and always-on session restore on top of upstream.
+
 # Pi Web
 
 [中文文档](./docs/README.zh-CN.md) | [日本語](./docs/README.ja.md) | [Русский](./docs/README.ru.md)
