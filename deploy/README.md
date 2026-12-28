@@ -9,13 +9,13 @@ git clone pi:/home/alice/repo/JoeyAssistant/pi-web.git && cd pi-web
 deploy/install.sh                      # 首次：装 node、构建、生成密码、注册并启动服务
 ```
 
-结束时打印地址和密码位置（`~/.pi/agent/pi-web/password`，0600）。手机和其它电脑用打印的局域网地址访问。
+结束时打印地址和密码位置（`~/.pi/agent/pi-web/password`，0600）。手机和其它电脑用打印的局域网地址访问。`--yes` 让它不询问，可在没有终端的环境（ssh 脚本、自动化）里跑。
 
 `install.sh` 的每一步都可单独重跑；重复执行是安全的（幂等）：
 
 | 步骤 | 做什么 | 何时触发 |
 |---|---|---|
-| node | 需要 ≥ 22.19；没有就用 [pi 官方安装器](https://pi.dev) 把 node 和 pi 装到 `~/.local/share/pi-node`（不改系统 node） | 版本不够时 |
+| node | 需要 ≥ 22.19；没有就下载官方 node 二进制（SHA256 校验；nodejs.org 不通自动换 npmmirror）装到 `~/.local/share/pi-node`，不改系统 node。pi-web 自带 pi SDK，不需要全局 pi——终端里要用 `pi` 命令再跑一次 [pi 安装器](https://pi.dev)（它需要交互终端） | 版本不够时 |
 | 依赖 | `npm ci` | `package-lock.json` 变了 |
 | 构建 | `next build` | 提交变了，或 `--force-build` |
 | 密码 | 生成 24 位随机口令 | 文件不存在时 |
