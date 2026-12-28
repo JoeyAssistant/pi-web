@@ -49,6 +49,7 @@ ensure_node() {
   local ver="v22.23.5" os arch dir t url mirrors want have ok
   case "$(uname -s)" in Darwin) os=darwin;; *) os=linux;; esac
   case "$(uname -m)" in arm64|aarch64) arch=arm64;; x86_64|amd64) arch=x64;; *) die "不支持的平台：$(uname -s) $(uname -m)";; esac
+  mkdir -p "$HOME/.local/share/pi-node"
   dir="$HOME/.local/share/pi-node/node-${ver}-${os}-${arch}"
   if [ ! -x "$dir/bin/node" ]; then
     t="$(mktemp -d)"
@@ -69,7 +70,6 @@ ensure_node() {
     tar -xzf "$t/node.tar.gz" -C "$t" && rm -rf "$dir" && mv "$t/node-${ver}-${os}-${arch}" "$dir"; rm -rf "$t"
     [ -x "$dir/bin/node" ] || die "解压后没有 node"
   fi
-  mkdir -p "$HOME/.local/share/pi-node"
   ln -sfn "$dir" "$HOME/.local/share/pi-node/current"
   export PATH="$HOME/.local/share/pi-node/current/bin:$PATH"
   hash -r
