@@ -1,4 +1,4 @@
-import { listSessionSummaries } from "@/lib/session-reader";
+import { listAllSessions } from "@/lib/session-reader";
 import { listFeishuApps, feishuHandoffHome } from "./apps";
 import { withBotNames } from "./app-names";
 import { readFeishuBindings } from "./bindings";
@@ -11,7 +11,8 @@ export async function feishuOverview() {
   const [apps, bindingMap, sessions] = await Promise.all([
     withBotNames(listFeishuApps()),
     readFeishuBindings(),
-    listSessionSummaries().catch(() => []),
+    // The full list (cached, as the sidebar's): the summary one skips session names.
+    listAllSessions({ allowStale: true }).catch(() => []),
   ]);
   const byFile = new Map(sessions.map((s) => [s.path, s]));
   const home = feishuHandoffHome();

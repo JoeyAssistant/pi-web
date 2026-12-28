@@ -110,7 +110,7 @@ export function FeishuConfig({ embedded, onClose }: { embedded: boolean; onClose
   useEffect(() => {
     if (selection?.kind !== "add-session") return;
     let cancelled = false;
-    fetch("/api/sessions?summary=1")
+    fetch("/api/sessions") // the sidebar's own list, cached: the summary one carries no session names
       .then((res) => readJsonOrThrow<{ sessions: SessionInfo[] }>(res))
       .then((body) => { if (!cancelled) setSessions(body.sessions); })
       .catch(() => { if (!cancelled) setSessions([]); });
