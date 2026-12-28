@@ -10,7 +10,8 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${PI_WEB_PORT:-30141}"
+# 端口：环境变量优先；否则用 install.sh 记下的；否则 30141
+PORT="${PI_WEB_PORT:-$(cat "$(dirname "${PI_WEB_PASSWORD_FILE:-$HOME/.pi/agent/pi-web/password}")/port" 2>/dev/null || echo 30141)}"
 HOSTNAME_BIND="${PI_WEB_HOSTNAME:-0.0.0.0}"
 PASS_FILE="${PI_WEB_PASSWORD_FILE:-$HOME/.pi/agent/pi-web/password}"
 

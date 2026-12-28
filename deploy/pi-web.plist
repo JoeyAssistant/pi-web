@@ -19,6 +19,8 @@
   <dict>
     <key>PATH</key><string>__HOME__/.local/share/pi-node/current/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key><string>__HOME__</string>
+    <key>PI_WEB_PORT</key><string>__PORT__</string>
+    <key>PI_WEB_PASSWORD_FILE</key><string>__HOME__/.pi/agent/pi-web/password</string>
   </dict>
 </dict>
 </plist>

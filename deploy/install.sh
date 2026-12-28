@@ -109,7 +109,7 @@ fi
 [ "$DIRTY" != 0 ] && warn "工作区有 $DIRTY 个未提交的改动；它们没进这次构建，提交后重跑或加 --force-build"
 
 # ── 3. 密码 ────────────────────────────────────────────────────────────────
-PASS_FILE="$HOME/.pi/agent/pi-web/password"
+PASS_FILE="${PI_WEB_PASSWORD_FILE:-$HOME/.pi/agent/pi-web/password}"
 if [ -n "$PASSWORD" ]; then
   mkdir -p "$(dirname "$PASS_FILE")" && chmod 700 "$(dirname "$PASS_FILE")"
   umask 077; printf '%s' "$PASSWORD" > "$PASS_FILE"
@@ -122,6 +122,8 @@ else
   chmod 600 "$PASS_FILE"
   say "已生成登录密码并写入 ${PASS_FILE}（0600）：$(cat "$PASS_FILE")"
 fi
+# 端口记一份：重启器（deploy/restart.sh）从终端调用时没有服务的环境，靠它找到端口
+mkdir -p "$(dirname "$PASS_FILE")"; echo "$PORT" > "$(dirname "$PASS_FILE")/port"
 
 # ── 4/5. 服务与重启器 ──────────────────────────────────────────────────────
 # 渲染模板；目标已是同样内容就不动它（返回 1）：没变化的安装不会重启正在跑的服务

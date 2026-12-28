@@ -10,6 +10,8 @@ WorkingDirectory=__REPO__
 ExecStart=/bin/bash __REPO__/deploy/serve.sh
 Environment=PATH=__HOME__/.local/share/pi-node/current/bin:/usr/local/bin:/usr/bin:/bin
 Environment=HOME=__HOME__
+Environment=PI_WEB_PORT=__PORT__
+Environment=PI_WEB_PASSWORD_FILE=__HOME__/.pi/agent/pi-web/password
 Restart=on-failure
 RestartSec=5
 # 不让机器睡眠由 serve.sh 里的 systemd-inhibit 负责（与 macOS 的 caffeinate 对称）

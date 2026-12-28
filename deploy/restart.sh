@@ -15,7 +15,7 @@
 # 文件——所以那种情况不唤醒，除非显式 PI_WAKE=1。pi-web 会话的标志是它的环境里有 PI_WEB_* 变量。
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT="${PI_WEB_PORT:-30141}"
+PORT="${PI_WEB_PORT:-$(cat "$(dirname "${PI_WEB_PASSWORD_FILE:-$HOME/.pi/agent/pi-web/password}")/port" 2>/dev/null || echo 30141)}"
 PASS_FILE="${PI_WEB_PASSWORD_FILE:-$HOME/.pi/agent/pi-web/password}"
 SESSION_ID="${PI_SESSION_ID:-}"
 BASE="http://127.0.0.1:$PORT"
