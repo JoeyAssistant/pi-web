@@ -42,7 +42,7 @@ const inputStyle: CSSProperties = {
 };
 const disabledInputStyle: CSSProperties = { background: "var(--bg-panel)", color: "var(--text-dim)", cursor: "default" };
 
-/** 「指挥官助手 · cli_a9f6…ceb」: the bot's name, and the App ID so two bots with one name are still told apart. */
+/** 「My Assistant · cli_1234…abcd」: the bot's name, and the App ID so two bots with one name are still told apart. */
 function appLabel(app: FeishuApp, fallback: string): string {
   const who = app.botName || app.name || fallback;
   return app.appId ? `${who} · ${maskAppId(app.appId)}` : who;

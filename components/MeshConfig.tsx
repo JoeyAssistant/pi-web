@@ -213,9 +213,9 @@ export function MeshConfig({ embedded, onClose }: { embedded: boolean; onClose: 
         <ConfigDetailHeader>
           <ConfigDetailHeaderInfo><ConfigStatusDot active={selected.online} /><ConfigDetailTitle>{selected.name}</ConfigDetailTitle></ConfigDetailHeaderInfo>
           <ConfigDetailActions>
-            <ConfigButton variant="danger" size="small" disabled={busy || !selected.sessionId} onClick={() => { if (window.confirm(t("mesh.stopConfirm", { name: selected.name }))) void takeDown(selected); }}>
-              {t("mesh.stop")}
-            </ConfigButton>
+            {selected.online
+              ? <ConfigButton variant="danger" size="small" disabled={busy || !selected.sessionId} onClick={() => { if (window.confirm(t("mesh.stopConfirm", { name: selected.name }))) void takeDown(selected); }}>{t("mesh.stop")}</ConfigButton>
+              : selected.exists && <ConfigButton variant="primary" size="small" disabled={busy || !selected.sessionId} onClick={() => void bringUp(selected.sessionId, selected.name)}>{t("mesh.bringUp")}</ConfigButton>}
           </ConfigDetailActions>
         </ConfigDetailHeader>
         <ConfigDetailGrid>
