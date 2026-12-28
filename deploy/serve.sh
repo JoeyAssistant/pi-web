@@ -20,29 +20,30 @@ if [ -x "$PI_NODE_DIR/node" ]; then export PATH="$PI_NODE_DIR:$PATH"; fi
 command -v node >/dev/null || { echo "找不到 node。先装 pi：curl -fsSL https://pi.dev/install.sh | sh" >&2; exit 1; }
 
 # 本机的地址和名字：局域网 IP、主机名、主机名.local
+# 不用数组：macOS 自带的 bash 3.2 在 set -u 下展开空数组会报 unbound variable
 self_hosts() {
-  local ips=()
   if command -v hostname >/dev/null 2>&1; then
-    # Linux：hostname -I 列出全部地址；macOS 不支持 -I
-    ips+=($(hostname -I 2>/dev/null || true))
-    local h; h="$(hostname 2>/dev/null || true)"; local s; s="$(hostname -s 2>/dev/null || true)"
-    [ -n "$h" ] && printf '%s\n' "$h" "${h}.local"
-    [ -n "$s" ] && [ "$s" != "$h" ] && printf '%s\n' "$s" "${s}.local"
+    hostname -I 2>/dev/null || true                                   # Linux：全部地址；macOS 不支持 -I
+    h="$(hostname 2>/dev/null || true)"; s="$(hostname -s 2>/dev/null || true)"
+    for n in "$h" "$s"; do
+      [ -n "$n" ] || continue
+      printf '%s\n' "$n"
+      case "$n" in *.local) ;; *) printf '%s\n' "$n.local";; esac
+    done
   fi
-  if [ -z "${ips[*]}" ] && command -v ipconfig >/dev/null 2>&1; then
-    # macOS：逐个网卡问
-    local i; for i in $(ifconfig -l 2>/dev/null); do ips+=($(ipconfig getifaddr "$i" 2>/dev/null || true)); done
+  if command -v ipconfig >/dev/null 2>&1 && command -v ifconfig >/dev/null 2>&1; then
+    for i in $(ifconfig -l 2>/dev/null); do ipconfig getifaddr "$i" 2>/dev/null || true; done   # macOS：逐个网卡
   fi
-  printf '%s\n' "${ips[@]}"
+  return 0
 }
 ALLOWED="${PI_WEB_ALLOWED_HOSTS:-}"
-for h in $(self_hosts | grep -vE '^(127\.|::1|localhost)' | sort -u); do
+for h in $(self_hosts | grep -vE '^(127\.|::1|localhost$)' | sort -u); do
   case ",$ALLOWED," in *",$h,"*) ;; *) ALLOWED="${ALLOWED:+$ALLOWED,}$h";; esac
 done
 
 export PI_WEB_PASSWORD PI_WEB_PASSWORD_FILE="$PASS_FILE" PI_WEB_ALLOWED_HOSTS="$ALLOWED" PI_WEB_NO_OPEN=1 PI_WEB_SKIP_VERSION_CHECK=1
 export LANG="${LANG:-zh_CN.UTF-8}" TZ="${TZ:-Asia/Shanghai}"
-[ -f "$PASS_FILE" ] || { echo "没有密码文件 $PASS_FILE（deploy/install.sh 会生成）" >&2; exit 1; }
+[ -f "$PASS_FILE" ] || { echo "没有密码文件 ${PASS_FILE}（deploy/install.sh 会生成）" >&2; exit 1; }
 PI_WEB_PASSWORD="$(tr -d '\n' < "$PASS_FILE")"
 [ -n "$PI_WEB_PASSWORD" ] || { echo "密码文件是空的：$PASS_FILE" >&2; exit 1; }
 
@@ -50,7 +51,7 @@ cd "$REPO"
 [ -f .next/BUILD_ID ] || { echo "还没有构建（.next/BUILD_ID 不存在）。先运行 deploy/install.sh" >&2; exit 1; }
 
 ARGS=(node_modules/next/dist/bin/next start -p "$PORT" -H "$HOSTNAME_BIND")
-echo "pi-web 启动：http://$(hostname 2>/dev/null || echo localhost):$PORT （绑定 $HOSTNAME_BIND，允许的主机：$ALLOWED）"
+echo "pi-web 启动：http://$(hostname 2>/dev/null || echo localhost):$PORT （绑定 ${HOSTNAME_BIND}，允许的主机：${ALLOWED}）"
 case "$(uname -s)" in
   Darwin) exec caffeinate -i -s node "${ARGS[@]}" ;;
   *) if command -v systemd-inhibit >/dev/null 2>&1; then

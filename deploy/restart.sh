@@ -39,7 +39,7 @@ if [ "${1:-}" != "--run" ]; then
       systemd-run --user --quiet --collect --unit="$unit" \
         --setenv="PI_SESSION_ID=$SESSION_ID" --setenv="PI_WEB_PORT=$PORT" --setenv="PI_WEB_PASSWORD_FILE=$PASS_FILE" \
         /bin/bash "$REPO/deploy/restart.sh" --run || { echo "systemd-run 失败（没有 systemd --user？）" >&2; exit 1; }
-      echo "已触发重启（日志：journalctl --user -u $unit）"
+      echo "已触发重启（日志：journalctl --user -u ${unit}）"
       ;;
   esac
   exit 0

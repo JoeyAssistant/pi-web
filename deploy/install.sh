@@ -72,7 +72,7 @@ if [ ! -f .next/BUILD_ID ] || [ "$FORCE_BUILD" = 1 ] || [ "$BUILT" != "$HEAD" ];
   NODE_OPTIONS="--max-old-space-size=${NODE_OPTIONS_MAX:-3072}" npm run build || die "构建失败"
   echo "$HEAD" > .next/.built-commit
 else
-  say "构建已是最新（$HEAD）"
+  say "构建已是最新（${HEAD}）"
 fi
 [ "$DIRTY" != 0 ] && warn "工作区有 $DIRTY 个未提交的改动；它们没进这次构建，提交后重跑或加 --force-build"
 
@@ -83,12 +83,12 @@ if [ -n "$PASSWORD" ]; then
   umask 077; printf '%s' "$PASSWORD" > "$PASS_FILE"
   say "密码已写入 $PASS_FILE"
 elif [ -s "$PASS_FILE" ]; then
-  say "沿用已有密码（$PASS_FILE）"
+  say "沿用已有密码（${PASS_FILE}）"
 else
   mkdir -p "$(dirname "$PASS_FILE")" && chmod 700 "$(dirname "$PASS_FILE")"
   umask 077; node -e 'console.log(require("crypto").randomBytes(18).toString("base64url"))' | tr -d '\n' > "$PASS_FILE"
   chmod 600 "$PASS_FILE"
-  say "已生成登录密码并写入 $PASS_FILE（0600）：$(cat "$PASS_FILE")"
+  say "已生成登录密码并写入 ${PASS_FILE}（0600）：$(cat "$PASS_FILE")"
 fi
 
 # ── 4/5. 服务与重启器 ──────────────────────────────────────────────────────
@@ -100,10 +100,15 @@ if [ "$DO_START" = 1 ]; then
       AGENTS="$HOME/Library/LaunchAgents"; mkdir -p "$AGENTS"
       render "$REPO/deploy/pi-web.plist" "$AGENTS/com.joeyassistant.pi-web.plist"
       render "$REPO/deploy/pi-web-restart.plist" "$AGENTS/com.joeyassistant.pi-web-restart.plist"
-      launchctl bootout "gui/$(id -u)/com.joeyassistant.pi-web-restart" 2>/dev/null || true
-      launchctl bootout "gui/$(id -u)/com.joeyassistant.pi-web" 2>/dev/null || true
-      launchctl bootstrap "gui/$(id -u)" "$AGENTS/com.joeyassistant.pi-web.plist"
-      launchctl bootstrap "gui/$(id -u)" "$AGENTS/com.joeyassistant.pi-web-restart.plist"
+      # bootout 是异步的：label 还在就 bootstrap 会报 "Input/output error"——等它真的消失，再装入，装入失败就再试
+      unload() { launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
+                 for _ in $(seq 1 20); do launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 || return 0; sleep 0.5; done; }
+      load()   { for attempt in 1 2 3 4 5; do launchctl bootstrap "gui/$(id -u)" "$2" 2>/dev/null && return 0; sleep 1; done
+                 die "launchd 装入 $1 失败：launchctl bootstrap \"$2\""; }
+      unload com.joeyassistant.pi-web-restart
+      unload com.joeyassistant.pi-web
+      load com.joeyassistant.pi-web "$AGENTS/com.joeyassistant.pi-web.plist"
+      load com.joeyassistant.pi-web-restart "$AGENTS/com.joeyassistant.pi-web-restart.plist"
       say "launchd：com.joeyassistant.pi-web 已加载（登录即启、崩溃重启）"
       ;;
     *)
@@ -147,7 +152,7 @@ if [ "$DO_START" = 1 ]; then
     sleep 2
   done
   case "${code:-}" in
-    200|307|302) say "已就绪：http://$(hostname 2>/dev/null || echo localhost):$PORT （密码见 $PASS_FILE）";;
+    200|307|302) say "已就绪：http://$(hostname 2>/dev/null || echo localhost):$PORT （密码见 ${PASS_FILE}）";;
     *) die "服务 90 秒内未应答。看日志：tail ~/Library/Logs/pi-web/err.log（Linux 同路径）或 journalctl --user -u pi-web";;
   esac
 fi
