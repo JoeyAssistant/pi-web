@@ -13,5 +13,13 @@
     - `components/FeishuSessionDialog.tsx`：用设置面板的积木（`ConfigPanelShell` / `ConfigDetail*` / `ConfigField` / `ConfigFooter`），控件尺寸与 Agents / Models 面板一致
     - `lib/sidebar-actions.ts` / `lib/sidebar-menus.ts` 的 `feishu` 项、六种语言的 `sidebar.feishu` / `feishu.*` 文案
     - `lib/agent-session-wrapper.ts` 的 `getExtensionStatus(key)`
-  - **不做的事**：不连飞书、不写扩展的文件、不管会话生死——连接由 pi-feishu-handoff 扩展完成，常驻由本宿主的空闲回收决定；扩展连接期间通过 pi-web 既有的 session-liveness 注册表声明活跃，宿主据此不回收它
+  - **Settings › 飞书**（`components/FeishuConfig.tsx`、`app/api/feishu/*`）：机器人清单与增删（凭据 `apps/<name>.json`，0600，只进不出）、已接入会话总览、添加会话绑定 / 切换机器人 / 断开
+    - `components/ConfigSessionPicker.tsx`：设置页共用的会话选择器；`components/SecretTextInput.tsx`：从 ModelsConfig 抽出的敏感输入框
+    - `lib/settings-navigation.ts` / `components/SettingsPanel.tsx` / `components/SettingsSectionIcon.tsx`：多出「飞书」「组网」两页
+  - **组网（pi-mesh）**：接入是**会话的属性**。pi-web 只读扩展的 `registrations.json` 与 `nodes/<name>.json`，不写
+    - `lib/mesh/registrations.ts`、`lib/mesh/nodes.ts`（只读）、`lib/mesh/overview.ts`、`lib/mesh/session-actions.ts`（让会话执行 `/mesh start <名>` / `/mesh stop`）、`lib/mesh/restore.ts`
+    - `app/api/mesh/route.ts`（总览）、`app/api/mesh/nodes/route.ts`（上线 / 下线）
+    - `components/MeshConfig.tsx`：Settings › 组网——已注册为节点的会话、添加节点（选会话 + 节点名）、下线
+  - **重启恢复**：`lib/hosted-sessions.ts` + `instrumentation-node.ts`——服务启动后把「飞书绑定的 ∪ 组网注册的」会话重新打开，扩展在 `session_start` 自行重连 / 上线
+  - **不做的事**：不连飞书、不组网、不管会话生死——连接与注册由两个扩展各自完成，常驻由本宿主的空闲回收决定；扩展连接 / 在线期间通过 pi-web 既有的 session-liveness 注册表（`Symbol.for` 键）声明活跃，宿主据此不回收它
 - 同步上游：以上游文件覆盖本仓，排除上述路径；然后 `tsc --noEmit`、`npm test`
