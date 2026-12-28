@@ -4,7 +4,9 @@
 #   deploy/install.sh [--port 30141] [--password <口令>] [--extensions <扩展路径>]... [--force-build] [--no-start] [--yes]
 #
 # 做的事：
-#   1. node ≥ 22.19：有就用；没有就装 pi 官方安装器（它把 node 和 pi 一起装到 ~/.local/share/pi-node，不改系统 node）
+#   1. node ≥ 22.19：有就用；没有就下载官方 node 二进制装到 ~/.local/share/pi-node（与 pi 安装器同一目录布局，
+#      不改系统 node；SHA256 校验；nodejs.org 不通时自动换 npmmirror 镜像）。pi-web 自带 pi SDK，运行不需要全局 pi；
+#      终端里要用 pi，再跑 pi 官方安装器（需要交互终端）
 #   2. 依赖与构建：package-lock 变了才 npm ci；提交变了（或 --force-build）才 next build
 #   3. 登录密码：没有就生成一个 24 位随机口令，写到 ~/.pi/agent/pi-web/password（0600）
 #   4. 常驻服务：macOS 写 launchd 用户代理（登录即启、崩溃重启）；Linux 写 systemd 用户服务并尝试开启 linger
@@ -41,14 +43,42 @@ export PATH="$PI_NODE:$PATH"
 
 # ── 1. node ────────────────────────────────────────────────────────────────
 node_ok() { command -v node >/dev/null 2>&1 || return 1; node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=19)?0:1)'; }
+# 下载官方 node 二进制到 ~/.local/share/pi-node/（pi 安装器的目录布局），SHA256 校验，建 current 软链。
+# 不用 pi 官方安装器：它在没有交互终端时直接拒绝，无人值守的机器上装不了；pi-web 自带 pi SDK，不需要全局 pi。
+ensure_node() {
+  local ver="v22.23.5" os arch dir t url mirrors want have ok
+  case "$(uname -s)" in Darwin) os=darwin;; *) os=linux;; esac
+  case "$(uname -m)" in arm64|aarch64) arch=arm64;; x86_64|amd64) arch=x64;; *) die "不支持的平台：$(uname -s) $(uname -m)";; esac
+  dir="$HOME/.local/share/pi-node/node-${ver}-${os}-${arch}"
+  if [ ! -x "$dir/bin/node" ]; then
+    t="$(mktemp -d)"
+    mirrors="${NODE_DIST_MIRROR:-https://nodejs.org/dist https://npmmirror.com/mirrors/node}"
+    say "下载 node ${ver}（${os}-${arch}）"
+    ok=0
+    for m in $mirrors; do
+      url="${m%/}/${ver}"
+      if curl -fsSL --connect-timeout 15 --max-time 600 "$url/node-${ver}-${os}-${arch}.tar.gz" -o "$t/node.tar.gz" \
+         && curl -fsSL --connect-timeout 15 "$url/SHASUMS256.txt" -o "$t/sha"; then ok=1; break; fi
+      say "  $m 不通，换下一个镜像"
+    done
+    [ "$ok" = 1 ] || die "node 下载失败（网络？可用 NODE_DIST_MIRROR=<镜像> 指定）"
+    want="$(grep " node-${ver}-${os}-${arch}.tar.gz\$" "$t/sha" | awk '{print $1}')"
+    if command -v sha256sum >/dev/null 2>&1; then have="$(sha256sum "$t/node.tar.gz" | awk '{print $1}')"
+    else have="$(shasum -a 256 "$t/node.tar.gz" | awk '{print $1}')"; fi
+    [ -n "$want" ] && [ "$want" = "$have" ] || die "node 校验失败（SHA256 不匹配）"
+    tar -xzf "$t/node.tar.gz" -C "$t" && rm -rf "$dir" && mv "$t/node-${ver}-${os}-${arch}" "$dir"; rm -rf "$t"
+    [ -x "$dir/bin/node" ] || die "解压后没有 node"
+  fi
+  mkdir -p "$HOME/.local/share/pi-node"
+  ln -sfn "$dir" "$HOME/.local/share/pi-node/current"
+  export PATH="$HOME/.local/share/pi-node/current/bin:$PATH"
+  hash -r
+}
 if ! node_ok; then
   say "需要 node ≥ 22.19（当前：$(node --version 2>/dev/null || echo 无)）"
-  ask "用 pi 官方安装器安装 node 和 pi 到 ~/.local/share/pi-node？（不改系统 node）" || die "请自行安装 node ≥ 22.19 后重试"
-  curl -fsSL https://pi.dev/install.sh | sh || die "pi 安装器失败（网络？）"
-  hash -r
-  node_ok || die "安装器跑完了但仍没有可用的 node ≥ 22.19"
+  ensure_node
+  node_ok || die "安装后仍没有可用的 node ≥ 22.19"
 fi
-say "node $(node --version)（$(command -v node)）"
 
 # ── 2. 依赖与构建 ──────────────────────────────────────────────────────────
 cd "$REPO"
