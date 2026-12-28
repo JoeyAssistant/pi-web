@@ -31,7 +31,10 @@ export function SecretTextInput({
   spellCheck = false,
   enterKeyHint,
   style,
+  ariaLabel,
 }: {
+  /** The field's accessible name; without one a screen reader hears only the placeholder. */
+  ariaLabel?: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
@@ -53,6 +56,7 @@ export function SecretTextInput({
     <div style={{ position: "relative", width: "100%", ...style }}>
       <input
         type="text"
+        aria-label={ariaLabel}
         className={visible ? undefined : "config-secret-input"}
         value={value}
         onChange={(e) => onChange(e.target.value)}

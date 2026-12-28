@@ -259,7 +259,7 @@ export function FeishuConfig({ embedded, onClose }: { embedded: boolean; onClose
             onChange={(e) => setAppDraft((d) => ({ ...d, appId: e.target.value.trim() }))} />
         </ConfigField>
         <ConfigField label={t("feishu.appSecret")}>
-          <SecretTextInput value={appDraft.appSecret} onChange={(v) => setAppDraft((d) => ({ ...d, appSecret: v }))} placeholder={t("feishu.appSecretPlaceholder")} mono />
+          <SecretTextInput ariaLabel={t("feishu.appSecret")} value={appDraft.appSecret} onChange={(v) => setAppDraft((d) => ({ ...d, appSecret: v }))} placeholder={t("feishu.appSecretPlaceholder")} mono />
         </ConfigField>
       </ConfigDetailStack>
     );
