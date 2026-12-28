@@ -42,6 +42,7 @@ import { AgentsConfig } from "./AgentsConfig";
 import { PluginsConfig } from "./PluginsConfig";
 import { McpConfig } from "./McpConfig";
 import { FeishuConfig } from "./FeishuConfig";
+import { MeshConfig } from "./MeshConfig";
 import { ConfigButton, ConfigDetailNavigationContext, ConfigSwitch, type ConfigDetailNavigation } from "./SettingsUi";
 import { FontSettings } from "./FontSettings";
 import { HttpProxyForm } from "./HttpProxyForm";
@@ -763,6 +764,7 @@ export function SettingsPanel({
     { id: "plugins", label: t("common.plugins") },
     { id: "mcp", label: t("settings.mcp") },
     { id: "feishu", label: t("common.feishu") },
+    { id: "mesh", label: t("common.mesh") },
   ] as const).map((item) => ({ ...item, requiresProject: settingsSectionRequiresProject(item.id) }));
   const sectionRequiresProject = settingsSectionRequiresProject(section);
   const isPhone = useIsMobile();
@@ -965,6 +967,7 @@ export function SettingsPanel({
           {/* No project needed: the global mcp.json is listed alone, and a project adds its group. */}
           {/* No project needed: the bots and the bound sessions are the person's, not one directory's. */}
           {sectionHost("feishu", <FeishuConfig embedded onClose={onClose} />)}
+          {sectionHost("mesh", <MeshConfig embedded onClose={onClose} />)}
           {sectionHost("mcp", <McpConfig embedded key={cwd ?? ""} cwd={cwd} trust={projectTrust} onTrustProject={onOpenTrustDialog} onProjectTrustChanged={onProjectTrustChanged} onClose={onClose} />)}
           </ConfigDetailNavigationContext.Provider>
         </main>

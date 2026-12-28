@@ -9,6 +9,7 @@ import { shortenPath } from "@/lib/display-path";
 import { maskAppId } from "@/lib/feishu/app-types";
 import type { FeishuOverviewApp, FeishuOverviewBinding } from "@/lib/feishu/overview-plan";
 import { SecretTextInput } from "./SecretTextInput";
+import { ConfigSessionPicker } from "./ConfigSessionPicker";
 import {
   ConfigButton,
   ConfigDetail,
@@ -43,7 +44,7 @@ type Selection =
   | { kind: "app"; name: string }
   | { kind: "session"; sessionFile: string }
   | { kind: "add-app" }
-  | { kind: "add-session"; picked?: string }
+  | { kind: "add-session"; picked?: SessionInfo }
   | null;
 interface Notice { text: string; tone: "default" | "warning" | "error" }
 
@@ -63,16 +64,9 @@ const inputStyle: CSSProperties = {
 const disabledInputStyle: CSSProperties = { background: "var(--bg-panel)", color: "var(--text-dim)", cursor: "default" };
 const linkStyle: CSSProperties = { color: "var(--accent)", textDecoration: "none", fontSize: 12 };
 const FEISHU_CONSOLE_URL = "https://open.feishu.cn/app";
-/** How many sessions the picker lists; the rest are one search away. */
-const PICKER_LIMIT = 30;
 
 function postJson<T>(url: string, body: unknown, method = "POST"): Promise<T> {
   return fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((res) => readJsonOrThrow<T>(res));
-}
-
-/** Whether a session can be put on Feishu at all: a subagent's or a side chat's run is someone else's. */
-function isBindable(session: SessionInfo): boolean {
-  return session.relation?.kind !== "subagent" && session.relation?.kind !== "side";
 }
 
 /**
@@ -87,8 +81,6 @@ export function FeishuConfig({ embedded, onClose }: { embedded: boolean; onClose
   const [selection, setSelection] = useState<Selection>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<string>("");
-  const [sessions, setSessions] = useState<SessionInfo[] | null>(null);
-  const [query, setQuery] = useState("");
   const [appDraft, setAppDraft] = useState({ name: "", appId: "", appSecret: "" });
   const [botChoice, setBotChoice] = useState("");
 
@@ -107,16 +99,6 @@ export function FeishuConfig({ embedded, onClose }: { embedded: boolean; onClose
     const timer = setTimeout(() => setNotice(null), 8000);
     return () => clearTimeout(timer);
   }, [notice]);
-  useEffect(() => {
-    if (selection?.kind !== "add-session") return;
-    let cancelled = false;
-    fetch("/api/sessions") // the sidebar's own list, cached: the summary one carries no session names
-      .then((res) => readJsonOrThrow<{ sessions: SessionInfo[] }>(res))
-      .then((body) => { if (!cancelled) setSessions(body.sessions); })
-      .catch(() => { if (!cancelled) setSessions([]); });
-    return () => { cancelled = true; };
-  }, [selection?.kind]);
-
   const apps = useMemo(() => data?.apps ?? [], [data]);
   const bindings = useMemo(() => data?.bindings ?? [], [data]);
   const boundFiles = useMemo(() => new Set(bindings.map((b) => b.sessionFile)), [bindings]);
@@ -177,17 +159,7 @@ export function FeishuConfig({ embedded, onClose }: { embedded: boolean; onClose
     if (!next.ok) setNotice({ text: next.error ?? t("feishu.refused"), tone: "warning" });
   });
 
-  const candidates = useMemo(() => {
-    if (!sessions) return null;
-    const q = query.trim().toLowerCase();
-    return sessions
-      .filter((s) => isBindable(s) && !boundFiles.has(s.path))
-      .filter((s) => !q || (s.name || s.firstMessage || s.id).toLowerCase().includes(q) || s.cwd.toLowerCase().includes(q))
-      .sort((a, b) => (a.modified < b.modified ? 1 : a.modified > b.modified ? -1 : 0))
-      .slice(0, PICKER_LIMIT);
-  }, [sessions, query, boundFiles]);
-
-  const picked = selection?.kind === "add-session" && selection.picked ? sessions?.find((s) => s.id === selection.picked) ?? null : null;
+  const picked = selection?.kind === "add-session" && selection.picked ? selection.picked : null;
   const bindingBot = botChoice || selectedBinding?.app || "";
   const canSwitch = !!selectedBinding && selectedBinding.connected && bindingBot !== (selectedBinding.app ?? "");
 
@@ -227,7 +199,7 @@ export function FeishuConfig({ embedded, onClose }: { embedded: boolean; onClose
         </div>
       </ConfigSidebarList>
       <ConfigListAction active={selection?.kind === "add-app"} onClick={() => setSelection({ kind: "add-app" })}>{t("feishu.addApp")}</ConfigListAction>
-      <ConfigListAction active={selection?.kind === "add-session"} onClick={() => { setSelection({ kind: "add-session" }); setQuery(""); setBotChoice(""); }}>{t("feishu.addSession")}</ConfigListAction>
+      <ConfigListAction active={selection?.kind === "add-session"} onClick={() => { setSelection({ kind: "add-session" }); setBotChoice(""); }}>{t("feishu.addSession")}</ConfigListAction>
     </ConfigSidebar>
   );
 
@@ -290,18 +262,11 @@ export function FeishuConfig({ embedded, onClose }: { embedded: boolean; onClose
           <ConfigDetailHeader>
             <ConfigDetailHeaderInfo><ConfigDetailTitle>{t("feishu.pickSession")}</ConfigDetailTitle></ConfigDetailHeaderInfo>
           </ConfigDetailHeader>
-          <input aria-label={t("feishu.searchSessions")} style={inputStyle} value={query} placeholder={t("feishu.searchSessions")} autoFocus
-            onChange={(e) => setQuery(e.target.value)} />
-          <div className="feishu-session-picker" role="listbox" aria-label={t("feishu.pickSession")}>
-            {candidates === null && <ConfigNotice>{t("feishu.loading")}</ConfigNotice>}
-            {candidates !== null && candidates.length === 0 && <ConfigSidebarText className="is-muted">{t("feishu.noSessions")}</ConfigSidebarText>}
-            {candidates?.map((s) => (
-              <ConfigSidebarItem key={s.id} onClick={() => setSelection({ kind: "add-session", picked: s.id })}>
-                <ConfigSidebarText className="is-grow" title={s.cwd}>{s.name || s.firstMessage || s.id.slice(0, 12)}</ConfigSidebarText>
-                <ConfigSidebarText className="config-sidebar-tag">{shortenPath(s.cwd)}</ConfigSidebarText>
-              </ConfigSidebarItem>
-            ))}
-          </div>
+          <ConfigSessionPicker
+            excludeFiles={boundFiles}
+            onPick={(s) => setSelection({ kind: "add-session", picked: s })}
+            labels={{ search: t("feishu.searchSessions"), none: t("feishu.noSessions"), list: t("feishu.pickSession") }}
+          />
         </ConfigDetailStack>
       );
     }
