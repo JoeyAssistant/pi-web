@@ -5,7 +5,7 @@ pi-web 是 7×24 在线的宿主：登录即启、崩溃重启、服务在跑就
 ## 安装
 
 ```bash
-git clone pi:/home/alice/repo/JoeyAssistant/pi-web.git && cd pi-web
+git clone <pi>:<repos>/pi-web.git && cd pi-web
 deploy/install.sh                      # 首次：装 node、构建、生成密码、注册并启动服务
 ```
 

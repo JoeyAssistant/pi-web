@@ -1,5 +1,5 @@
 [Unit]
-Description=pi-web (JoeyAssistant fork) — the commander's always-on host
+Description=pi-web (JoeyAssistant fork) — the always-on host
 Documentation=file://__REPO__/README.md
 After=network-online.target
 Wants=network-online.target
